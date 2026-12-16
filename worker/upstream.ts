@@ -1,0 +1,109 @@
+const ESPLORA_BASES = ["https://mempool.space/api", "https://blockstream.info/api"];
+const STATS_BASE = "https://mempool.space/api/v1";
+
+const UA = "pqsb-explorer/0.1 (Bitcoin explorer with a PQSB lens)";
+
+interface CacheOptions {
+  ttl: number;
+  stats?: boolean;
+}
+
+/**
+ * Fetch an upstream path with a two-tier strategy:
+ *  - Cloudflare edge cache (caches.default) keyed by internal URL,
+ *  - fallback across Esplora providers, then a stale cache copy.
+ */
+export async function cachedUpstream(path: string, opts: CacheOptions): Promise<Response> {
+  const cache = caches.default;
+  const key = new Request(`https://pqsb-cache.internal/${opts.stats ? "v1" : "esplora"}${path}`);
+  const cached = await cache.match(key);
+  const now = Date.now();
+
+  if (cached) {
+    const fetchedAt = Number(cached.headers.get("x-fetched-at") ?? 0);
+    if (now - fetchedAt < opts.ttl * 1000) return withHeaders(cached, { "x-cache": "HIT" });
+  }
+
+  try {
+    const bases = opts.stats ? [STATS_BASE] : ESPLORA_BASES;
+    const res = await fetchFromBases(path, bases);
+    const text = await res.text();
+    const headers = new Headers({
+      "content-type": res.headers.get("content-type") ?? "application/json",
+      "x-fetched-at": String(now),
+      "x-cache": "MISS",
+      "cache-control": `public, max-age=${opts.ttl}`,
+    });
+    const out = new Response(text, { status: res.status, headers });
+    if (res.ok && opts.ttl > 0) {
+      await cache.put(key, new Response(text, { status: 200, headers: new Headers(headers) }));
+    }
+    return out;
+  } catch (err) {
+    if (cached) return withHeaders(cached, { "x-cache": "STALE" });
+    return json({ error: "Upstream Unavailable", detail: String(err) }, 502);
+  }
+}
+
+async function fetchFromBases(path: string, bases: string[]): Promise<Response> {
+  let lastErr: unknown = null;
+  for (const base of bases) {
+    try {
+      const res = await fetch(base + path, {
+        headers: { "user-agent": UA, accept: "application/json,text/plain,*/*" },
+        signal: AbortSignal.timeout(15000),
+      });
+      // 4xx is authoritative (bad address, unknown txid): don't try the next base.
+      if (res.ok || (res.status >= 400 && res.status < 500)) return res;
+      lastErr = new Error(`upstream ${base} returned ${res.status}`);
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  throw lastErr ?? new Error("no upstream reachable");
+}
+
+function withHeaders(res: Response, extra: Record<string, string>): Response {
+  const headers = new Headers(res.headers);
+  for (const [k, v] of Object.entries(extra)) headers.set(k, v);
+  return new Response(res.body, { status: res.status, headers });
+}
+
+export function json(data: unknown, status = 200): Response {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { "content-type": "application/json; charset=utf-8" },
+  });
+}
+
+/** Esplora (mempool.space, fallback blockstream.info). */
+export function esplora(path: string, ttl = 30): Promise<Response> {
+  return cachedUpstream(path, { ttl });
+}
+
+/** mempool.space v1 stats endpoints (no fallback provider). */
+export function stats(path: string, ttl = 120): Promise<Response> {
+  return cachedUpstream(path, { ttl, stats: true });
+}
+
+/** Read an upstream response as JSON, or throw an HttpError carrying the upstream status. */
+export class HttpError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+export async function upstreamJson<T>(res: Response): Promise<T> {
+  if (!res.ok) {
+    const text = await res.text();
+    throw new HttpError(res.status === 400 ? 404 : res.status, text.slice(0, 300));
+  }
+  return (await res.json()) as T;
+}
+
+export async function upstreamText(res: Response): Promise<string> {
+  if (!res.ok) throw new HttpError(res.status === 400 ? 404 : res.status, (await res.text()).slice(0, 300));
+  return (await res.text()).trim();
+}

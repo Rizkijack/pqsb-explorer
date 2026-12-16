@@ -1,0 +1,196 @@
+import { Badge, Panel, StateView } from "../components/ui";
+import { fmtNum, shortHash } from "../lib/format";
+import { LEGACY_LEVELS, LEVEL_CAVEATS, SEGWIT_LEVELS } from "../lib/pqsbData";
+import { Link } from "../lib/router";
+import type { PqsbRow } from "../lib/types";
+import { useApi } from "../lib/useApi";
+
+export function Pqsb() {
+  const { data: known } = useApi<{ items: PqsbRow[] }>("/pqsb/known");
+  const { data: stats } = useApi<{ total: number; verified: number; candidates: number }>("/pqsb/stats");
+
+  return (
+    <>
+      <div className="page-head">
+        <div>
+          <h1 style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            PQSB <Badge tone="purple">research</Badge>
+          </h1>
+          <p>
+            Practical Quantum Safe Bitcoin: hash-based one-time signatures spent under Bitcoin's existing rules,
+            from Espresso Systems (paper, December 2026).
+          </p>
+        </div>
+      </div>
+
+      <Panel title="What PQSB is">
+        <div className="prose" style={{ padding: 16 }}>
+          <p>
+            Bitcoin authorizes spends with ECDSA, whose security rests on the hardness of discrete logarithms, the
+            assumption Shor's algorithm breaks. PQSB replaces the signature that a quantum computer would break with a
+            <em> search problem </em> that Script can check today: the owner commits to a list of secret scalars, and a
+            spend reveals a few of them together with short ECDSA signatures that tie the transaction digests to those
+            scalars. The signer grinds a nonce until the digests land near the opened scalars; a forger who saw a spend
+            can only test the scalars it disclosed, while the signer tests against all of them.
+          </p>
+          <p>
+            The result is a quantum-safe path that needs no soft fork. PQSB-legacy uses legacy Script and is nonstandard
+            (it goes to a miner directly). PQSB-segwit fits standard P2WSH relay limits, so any node relays it. Both are
+            experimental and unaudited.
+          </p>
+        </div>
+      </Panel>
+
+      <h2 className="section-title" id="levels">
+        Security levels
+      </h2>
+      <Panel title="PQSB-segwit · the tags lock (113 commitments, 8 positions, 3 pins)">
+        <div className="table-wrap">
+          <table className="data">
+            <thead>
+              <tr>
+                <th>Level</th>
+                <th>Positions</th>
+                <th>Commitments</th>
+                <th>Cap of arrangements</th>
+                <th>Lengths of T</th>
+                <th>Signer's tries</th>
+              </tr>
+            </thead>
+            <tbody>
+              {SEGWIT_LEVELS.map((l) => (
+                <tr key={l.level}>
+                  <td>{l.level}</td>
+                  <td>{l.positions}</td>
+                  <td>{l.commitments}</td>
+                  <td>{l.cap}</td>
+                  <td>{l.lengths}</td>
+                  <td className="mono">{l.signerTries}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Panel>
+
+      <div style={{ height: 12 }} />
+
+      <Panel title="PQSB-legacy · four components, bare script">
+        <div className="table-wrap">
+          <table className="data">
+            <thead>
+              <tr>
+                <th>Level</th>
+                <th>D (byte limits)</th>
+                <th>Signer's tries</th>
+                <th>RTX 5090</th>
+                <th>MacBook M3 GPU</th>
+              </tr>
+            </thead>
+            <tbody>
+              {LEGACY_LEVELS.map((l) => (
+                <tr key={l.level}>
+                  <td>{l.level}</td>
+                  <td className="mono">{l.d}</td>
+                  <td className="mono">{l.signerTries}</td>
+                  <td>{l.rtx5090}</td>
+                  <td>{l.m3Gpu}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Panel>
+
+      <div style={{ height: 12 }} />
+
+      <Panel title="What a level means (and does not)">
+        <ul className="prose" style={{ padding: "14px 16px 14px 34px", margin: 0 }}>
+          {LEVEL_CAVEATS.map((c, i) => (
+            <li key={i} style={{ marginBottom: 8 }}>
+              {c}
+            </li>
+          ))}
+        </ul>
+      </Panel>
+
+      <h2 className="section-title" id="known">
+        Known PQSB spends
+      </h2>
+      <Panel
+        title="Registry"
+        action={
+          <span style={{ display: "flex", gap: 6 }}>
+            <Badge tone="green">{fmtNum(stats?.verified ?? 0)} verified</Badge>
+            <Badge tone="amber">{fmtNum(stats?.candidates ?? 0)} candidates</Badge>
+          </span>
+        }
+      >
+        <StateView loading={!known} error={null} empty={(known?.items.length ?? 0) === 0} emptyText="No rows yet.">
+          <>
+            {(known?.items ?? []).map((row) => (
+              <div className="row" key={row.txid}>
+                <div className="row-icon">{row.kind === "legacy" ? "LGCY" : "SGW"}</div>
+                <div className="row-main">
+                  <div className="row-title">
+                    <Link className="hash" to={`/tx/${row.txid}`}>
+                      {shortHash(row.txid, 14, 10)}
+                    </Link>
+                    {row.verified ? <Badge tone="green">verified</Badge> : <Badge tone="amber">candidate</Badge>}
+                    {row.level_hint ? <Badge tone="blue">{row.level_hint}</Badge> : null}
+                  </div>
+                  <div className="row-sub">
+                    {row.block_height ? (
+                      <>
+                        block{" "}
+                        <Link to={`/block/${row.block_height}`}>#{fmtNum(row.block_height)}</Link> ·{" "}
+                      </>
+                    ) : null}
+                    {row.note ?? `${row.kind} lock · source ${row.source}`}
+                  </div>
+                </div>
+                <div className="row-meta">{row.script_bytes ? `${fmtNum(row.script_bytes)} B` : ""}</div>
+              </div>
+            ))}
+          </>
+        </StateView>
+      </Panel>
+
+      <h2 className="section-title">How this explorer detects PQSB</h2>
+      <Panel title="Fingerprint, not verifier">
+        <div className="prose" style={{ padding: 16 }}>
+          <p>
+            The official scanner (<span className="mono">qsb2 scan</span> in the PQSB repository) needs a Bitcoin Core
+            node and the Rust consensus library. On the edge this explorer instead counts opcodes in scripts and
+            matches the shapes a PQSB lock leaves: a 2,686-byte P2WSH witness script with dozens of OP_CHECKSIG
+            blocks, OP_RIPEMD160 tag checks and OP_2DROP pool clearing for SegWit, or a 9,000+ byte bare script for
+            legacy. A 32-byte OP_RETURN nonce output raises confidence.
+          </p>
+          <ul>
+            <li>
+              <strong>Verified</strong> rows are the transactions Espresso published in the paper; they are seeded in the
+              registry, not detected.
+            </li>
+            <li>
+              <strong>Candidate</strong> rows are heuristic hits from on-demand block scans or the cron scan. They can be
+              false positives and are never called quantum-safe spends.
+            </li>
+          </ul>
+        </div>
+      </Panel>
+
+      <div style={{ height: 12 }} />
+      <Panel title="Sources">
+        <div className="panel-pad" style={{ display: "flex", gap: 14, flexWrap: "wrap" }}>
+          <a href="https://github.com/EspressoSystems/PQSB" target="_blank" rel="noreferrer">
+            Paper and code (GitHub)
+          </a>
+          <a href="https://quantum.espressosys.com/bitcoin/pqsb/how-it-works" target="_blank" rel="noreferrer">
+            Interactive walkthrough
+          </a>
+          <Link to="/api-docs">Explorer API</Link>
+        </div>
+      </Panel>
+    </>
+  );
+}
