@@ -1,15 +1,53 @@
+import { useState } from "react";
 import { fmtBytes, fmtNum, formatBlockTime, fmtPercent, fmtUsd, shortHash } from "../lib/format";
 import { Link } from "../lib/router";
-import type { Block, Network, PqsbRow, RecentTx } from "../lib/types";
+import type { Block, ExplainResult, Network, PqsbRow, RecentTx } from "../lib/types";
 import { useApi } from "../lib/useApi";
+import { api, apiPost, ApiError } from "../lib/api";
 import { BlockRow, RecentTxRow } from "../components/lists";
-import { Badge, Panel, StatTile, StateView } from "../components/ui";
+import { Badge, Panel, Spinner, StatTile, StateView } from "../components/ui";
 
 export function Home() {
   const { data: net, loading, error } = useApi<Network>("/network");
   const { data: blocks } = useApi<Block[]>("/blocks");
   const { data: recent } = useApi<RecentTx[]>("/recent");
   const { data: pqsb } = useApi<{ items: PqsbRow[] }>("/pqsb/known");
+
+  const [hashInput, setHashInput] = useState("");
+  const [explain, setExplain] = useState<ExplainResult | null>(null);
+  const [explainBusy, setExplainBusy] = useState(false);
+  const [explainError, setExplainError] = useState<string | null>(null);
+
+  async function explainTx(raw: string) {
+    const txid = raw.trim().toLowerCase();
+    if (!/^[0-9a-f]{64}$/.test(txid)) {
+      setExplainError("That is not a transaction hash: paste the 64-character hex txid.");
+      return;
+    }
+    setExplainBusy(true);
+    setExplainError(null);
+    setExplain(null);
+    setHashInput(txid);
+    try {
+      let result: ExplainResult | null = null;
+      try {
+        result = await api<ExplainResult>(`/ai/explain?txid=${txid}`);
+      } catch {
+        // not cached yet, generate below
+      }
+      if (!result) result = await apiPost<ExplainResult>("/ai/explain", { txid });
+      setExplain(result);
+    } catch (err) {
+      const base = err instanceof Error ? err.message : String(err);
+      const detail =
+        err instanceof ApiError && err.data && typeof err.data === "object" && "detail" in err.data
+          ? String((err.data as { detail: unknown }).detail)
+          : "";
+      setExplainError(detail && detail !== base ? `${base}: ${detail}` : base);
+    } finally {
+      setExplainBusy(false);
+    }
+  }
 
   const tip = net?.tip;
   const fees = net?.fees;
@@ -80,9 +118,51 @@ export function Home() {
 
           <Panel title="Latest transactions" action={<Link to="/txs">View all transactions →</Link>}>
             {(recent ?? []).slice(0, 6).map((tx) => (
-              <RecentTxRow key={tx.txid} tx={tx} />
+              <RecentTxRow key={tx.txid} tx={tx} onExplain={explainTx} />
             ))}
             {!recent ? <div className="state">Loading transactions…</div> : null}
+            <div className="explain-box">
+              <div className="explain-head">
+                Explain with Savant <Badge tone="blue">long context</Badge>
+              </div>
+              <form
+                className="explain-form"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void explainTx(hashInput);
+                }}
+              >
+                <input
+                  value={hashInput}
+                  onChange={(e) => setHashInput(e.target.value)}
+                  placeholder="Paste a transaction hash…"
+                  spellCheck={false}
+                  aria-label="Transaction hash to explain"
+                />
+                <button className="btn primary" type="submit" disabled={explainBusy}>
+                  {explainBusy ? "Reading…" : "Explain"}
+                </button>
+              </form>
+              {explainError ? <div className="explain-error">{explainError}</div> : null}
+              {explainBusy ? (
+                <div className="explain-busy">
+                  <Spinner /> <span style={{ marginLeft: 6 }}>Savant is reading the transaction…</span>
+                </div>
+              ) : null}
+              {explain ? (
+                <div className="explain-result">
+                  <div className="explain-text">
+                    {explain.explanation.length > 900 ? `${explain.explanation.slice(0, 900)}…` : explain.explanation}
+                  </div>
+                  <div className="explain-meta">
+                    <span>
+                      {explain.model} · {explain.cached ? "cached" : "fresh"}
+                    </span>
+                    <Link to={`/tx/${explain.txid}`}>Open the full transaction →</Link>
+                  </div>
+                </div>
+              ) : null}
+            </div>
           </Panel>
         </div>
       </StateView>

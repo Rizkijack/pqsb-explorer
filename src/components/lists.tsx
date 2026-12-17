@@ -53,7 +53,7 @@ export function TxRow({ tx, showBlock = false }: { tx: Tx; showBlock?: boolean }
   );
 }
 
-export function RecentTxRow({ tx }: { tx: RecentTx }) {
+export function RecentTxRow({ tx, onExplain }: { tx: RecentTx; onExplain?: (txid: string) => void }) {
   return (
     <div className="row">
       <div className="row-icon">TX</div>
@@ -72,6 +72,11 @@ export function RecentTxRow({ tx }: { tx: RecentTx }) {
         <div>{fmtBtcShort(tx.value)}</div>
         <div>{satVb(tx.fee, tx.vsize)}</div>
       </div>
+      {onExplain ? (
+        <button className="row-action" onClick={() => onExplain(tx.txid)} title="Explain with Savant">
+          Explain
+        </button>
+      ) : null}
     </div>
   );
 }
