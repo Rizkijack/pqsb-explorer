@@ -47,6 +47,9 @@ export function Pqsb() {
             (it goes to a miner directly). PQSB-segwit fits standard P2WSH relay limits, so any node relays it. Both are
             experimental and unaudited.
           </p>
+          <p>
+            <Link to="/pqsb/explainer">Try the interactive explainer →</Link>
+          </p>
         </div>
       </Panel>
 

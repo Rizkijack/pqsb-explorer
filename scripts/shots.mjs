@@ -18,6 +18,7 @@ const routes = [
   ["verify", "/tools/verify"],
   ["boost", "/tools/boost"],
   ["pqsb", "/pqsb"],
+  ["explainer", "/pqsb/explainer"],
   ["api", "/api-docs"],
 ];
 

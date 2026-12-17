@@ -902,6 +902,176 @@ code,
   border-color: var(--accent);
 }
 
+/* ---------- PQSB explainer ---------- */
+.chapter {
+  font-size: 18px;
+  margin: 30px 0 10px;
+  color: var(--text);
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.chapter-num {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--accent);
+  border: 1px solid rgba(59, 130, 246, 0.4);
+  border-radius: 999px;
+  padding: 2px 8px;
+}
+
+.fine {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.tray {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 12px 0 6px;
+}
+
+.secret {
+  width: 18px;
+  height: 18px;
+  border-radius: 3px;
+  background: var(--surface-3);
+  border: 1px solid var(--border);
+}
+
+.secret.seen {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.gate-strip {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 12px 0 6px;
+}
+
+.gate {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  background: var(--surface);
+  min-width: 170px;
+  flex: 1;
+}
+
+.gate-title {
+  font-weight: 600;
+  font-size: 12.5px;
+  margin-bottom: 4px;
+}
+
+.gate-hashes {
+  color: var(--muted);
+  font-size: 11px;
+  margin-bottom: 8px;
+}
+
+.doorway {
+  height: 8px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--accent-strong), #7aa7ff);
+  margin-bottom: 6px;
+}
+
+.lamps {
+  display: flex;
+  gap: 4px;
+  margin-top: 8px;
+}
+
+.lamp {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--surface-3);
+  border: 1px solid var(--border);
+  display: inline-block;
+}
+
+.lamp.on {
+  background: var(--green);
+  border-color: var(--green);
+}
+
+.lab-controls {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.lab-controls label {
+  font-size: 11px;
+  color: var(--muted);
+  display: grid;
+  gap: 5px;
+}
+
+.lab-controls select {
+  background: var(--surface-2);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  height: 32px;
+  padding: 0 8px;
+  font: inherit;
+  font-size: 12.5px;
+}
+
+.race {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  padding: 16px;
+}
+
+.race-card {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 14px;
+  background: var(--surface-2);
+  min-width: 0;
+}
+
+.race-card h3 {
+  margin: 0 0 4px;
+  font-size: 14px;
+}
+
+.race-num {
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  margin: 10px 0 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+.race-sub {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.verdict {
+  padding: 0 16px 16px;
+  color: var(--text-dim);
+  font-size: 13px;
+}
+
+@media (max-width: 860px) {
+  .race {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .state {
   padding: 32px 16px;
   text-align: center;

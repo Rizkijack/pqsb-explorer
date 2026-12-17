@@ -256,6 +256,14 @@ await step("tools/boost: CPFP and RBF figures for a mempool tx", async () => {
   return (await page.getByText("Child must pay at least").count()) > 0;
 });
 
+await step("pqsb explainer: lab runs both searches", async () => {
+  await go("/pqsb/explainer");
+  await page.click("text=Run the owner's search");
+  await page.click("text=Run the adversary's search");
+  const nums = await page.locator(".race-num").allTextContents();
+  return nums.length === 2 && nums.every((n) => /tries|no luck/.test(n));
+});
+
 // ── 11. Network switch (real-time) ──────────────────────────────────────────
 await step("network: switching to Signet refetches with network=signet", async () => {
   await go("/");

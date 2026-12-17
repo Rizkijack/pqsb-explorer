@@ -7,6 +7,7 @@ import { ApiDocs } from "./pages/ApiDocs";
 import { BlockDetail } from "./pages/BlockDetail";
 import { Blocks } from "./pages/Blocks";
 import { Broadcast } from "./pages/Broadcast";
+import { Explainer } from "./pages/Explainer";
 import { Home } from "./pages/Home";
 import { Lightning, LightningNode } from "./pages/Lightning";
 import { Mempool } from "./pages/Mempool";
@@ -67,7 +68,7 @@ export function App() {
         );
       break;
     case "pqsb":
-      page = <Pqsb />;
+      page = segs[1] === "explainer" ? <Explainer /> : <Pqsb />;
       break;
     case "api-docs":
       page = <ApiDocs />;

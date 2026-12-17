@@ -40,4 +40,12 @@ const tip = (await page.textContent(".topstrip"))?.replace(/\s+/g, " ").slice(0,
 console.log("topstrip:", tip);
 await page.selectOption(".net-select", "mainnet");
 
+// 4) the PQSB explainer lab runs both searches
+await page.goto(base + "/pqsb/explainer", { waitUntil: "networkidle", timeout: 60000 });
+await page.click("text=Run the owner's search");
+await page.click("text=Run the adversary's search");
+await page.waitForTimeout(500);
+const raceNums = await page.locator(".race-num").allTextContents();
+console.log("explainer race:", JSON.stringify(raceNums));
+
 await browser.close();
