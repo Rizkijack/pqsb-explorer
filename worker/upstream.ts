@@ -29,6 +29,8 @@ interface CacheOptions {
   ttl: number;
   stats?: boolean;
   network?: Network;
+  /** Fetch from this base instead of the Bitcoin providers (e.g. CoinGecko). */
+  base?: string;
 }
 
 /**
@@ -39,7 +41,8 @@ interface CacheOptions {
 export async function cachedUpstream(path: string, opts: CacheOptions): Promise<Response> {
   const network = opts.network ?? "mainnet";
   const cache = caches.default;
-  const key = new Request(`https://pqsb-cache.internal/${network}/${opts.stats ? "v1" : "esplora"}${path}`);
+  const tag = opts.base ? "ext" : opts.stats ? "v1" : "esplora";
+  const key = new Request(`https://pqsb-cache.internal/${network}/${tag}${path}`);
   const cached = await cache.match(key);
   const now = Date.now();
 
@@ -49,7 +52,11 @@ export async function cachedUpstream(path: string, opts: CacheOptions): Promise<
   }
 
   try {
-    const bases = opts.stats ? [NETWORKS[network].stats] : NETWORKS[network].esplora;
+    const bases = opts.base
+      ? [opts.base]
+      : opts.stats
+        ? [NETWORKS[network].stats]
+        : NETWORKS[network].esplora;
     const res = await fetchFromBases(path, bases);
     const text = await res.text();
     const headers = new Headers({
@@ -108,6 +115,28 @@ export function esplora(path: string, ttl = 30, network: Network = "mainnet"): P
 /** mempool.space v1 stats endpoints (no fallback provider). */
 export function stats(path: string, ttl = 120, network: Network = "mainnet"): Promise<Response> {
   return cachedUpstream(path, { ttl, stats: true, network });
+}
+
+/** BTC price history (CoinGecko market chart), edge-cached, with a Coinbase fallback. */
+export async function priceHistory(days = 1): Promise<Response> {
+  const d = [1, 7, 30, 90, 365].includes(days) ? days : 1;
+  const cg = await cachedUpstream(`/coins/bitcoin/market_chart?vs_currency=usd&days=${d}`, {
+    ttl: 120,
+    base: "https://api.coingecko.com/api/v3",
+  });
+  if (cg.ok) return cg;
+  // CoinGecko rate-limits shared egress often: normalize Coinbase candles to its shape.
+  const cb = await cachedUpstream(`/products/BTC-USD/candles?granularity=${d <= 1 ? 300 : 3600}`, {
+    ttl: 120,
+    base: "https://api.exchange.coinbase.com",
+  });
+  if (!cb.ok) return cg;
+  const rows = (await cb.json()) as number[][];
+  const prices = rows.map((r) => [r[0] * 1000, r[4]]).reverse();
+  return new Response(JSON.stringify({ prices, source: "coinbase" }), {
+    status: 200,
+    headers: { "content-type": "application/json", "x-cache": "FALLBACK" },
+  });
 }
 
 /** Read an upstream response as JSON, or throw an HttpError carrying the upstream status. */

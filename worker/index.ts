@@ -1,5 +1,5 @@
 import type { Env, EsploraBlock, EsploraTx } from "./types";
-import { esplora, stats, json, upstreamJson, upstreamText, broadcastRawTx, HttpError, parseNetwork, type Network } from "./upstream";
+import { esplora, stats, json, upstreamJson, upstreamText, broadcastRawTx, priceHistory, HttpError, parseNetwork, type Network } from "./upstream";
 import { classifyQuery } from "./search";
 import {
   detectPqsb,
@@ -88,6 +88,10 @@ async function handleApi(env: Env, url: URL, request: Request): Promise<Response
     case "network":
       return network(net);
     case "price":
+      if (seg(1) === "history") {
+        if (net !== "mainnet") return json({ error: "Not Found", detail: "Price history is mainnet only" }, 404);
+        return priceHistory(Number(param("days") ?? "1") || 1);
+      }
       return ps("/prices", 120);
     case "blocks": {
       const start = param("start");

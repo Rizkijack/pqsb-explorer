@@ -6,6 +6,7 @@ import { useApi } from "../lib/useApi";
 import { api, apiPost, ApiError } from "../lib/api";
 import { BlockRow, RecentTxRow } from "../components/lists";
 import { CountUp } from "../components/CountUp";
+import { PriceChart } from "../components/PriceChart";
 import { Badge, Panel, Spinner, StatTile, StateView } from "../components/ui";
 
 export function Home() {
@@ -152,6 +153,8 @@ export function Home() {
           <Link to="/tools/broadcast">Open the transaction tool →</Link>
         </div>
       </div>
+
+      <PriceChart />
 
       <StateView loading={loading && !net} error={error}>
         <div className="split">

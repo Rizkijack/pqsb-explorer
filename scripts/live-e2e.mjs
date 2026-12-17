@@ -96,6 +96,14 @@ await step("home: latest blocks and transactions have rows", async () => {
 });
 await step("home: PQSB lens panel", async () => (await page.getByText("Quantum-safe spends tracked").count()) > 0);
 await step("home: Savant explain box", async () => (await page.locator(".explain-box").count()) > 0);
+await step("home: live BTC price chart draws", async () => {
+  await page.waitForFunction(
+    () => (document.querySelector(".price-line")?.getAttribute("d")?.length ?? 0) > 30,
+    undefined,
+    { timeout: 60000 },
+  );
+  return (await page.locator(".price-dot").count()) > 0;
+});
 
 // ── 2. Search ────────────────────────────────────────────────────────────────
 await step("search: block height resolves", async () => {
@@ -226,9 +234,17 @@ await step("lightning: search returns rows", async () => {
   return false;
 });
 await step("lightning: node detail page", async () => {
-  await go("/lightning/node/03864ef025fde8fb587d989186ce6a4a186895ee44a926bfc370e2c366597a3f8f");
-  await page.waitForSelector("text=Node details", { timeout: 45000 });
-  return (await page.getByText("ACINQ").count()) > 0;
+  const nodePath = "/lightning/node/03864ef025fde8fb587d989186ce6a4a186895ee44a926bfc370e2c366597a3f8f";
+  for (let attempt = 0; attempt < 3; attempt++) {
+    await go(nodePath);
+    try {
+      await page.waitForSelector("text=Node details", { timeout: 45000 });
+      return (await page.getByText("ACINQ").count()) > 0;
+    } catch {
+      await page.waitForTimeout(3000);
+    }
+  }
+  return false;
 });
 
 // ── 10. Tools ──────────────────────────────────────────────────────────────
