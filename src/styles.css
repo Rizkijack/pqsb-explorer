@@ -302,6 +302,7 @@ code,
   border-color: rgba(59, 130, 246, 0.4);
   color: #9cc0ff;
   background: var(--accent-soft);
+  white-space: nowrap;
 }
 
 /* ---------- layout ---------- */

@@ -176,8 +176,8 @@ export function Layout({ children }: { children: ReactNode }) {
               ) : null}
             </form>
             <div className="header-side">
-              <span className="pill accent">
-                <span className="dot" /> PQSB
+              <span className="pill accent" title="Practical Quantum Safe Bitcoin">
+                <span className="dot" /> Practical Quantum Safe Bitcoin
               </span>
             </div>
           </div>
