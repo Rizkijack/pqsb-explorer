@@ -44,7 +44,7 @@ const TITLE_HTML = `<!doctype html><html><head><meta charset="utf-8"><style>
 
 mkdirSync(`${OUT}/raw`, { recursive: true });
 
-const browser = await chromium.launch({ channel: "chrome", headless: true });
+const browser = await chromium.launch({ channel: process.env.CHROME_CHANNEL ?? "chrome", headless: true });
 const context = await browser.newContext({
   viewport: { width: 1280, height: 800 },
   recordVideo: { dir: `${OUT}/raw`, size: { width: 1280, height: 800 } },
@@ -86,6 +86,8 @@ await page.addInitScript(() => {
     const ripple = document.createElement("div");
     ripple.id = "demo-ripple";
     document.body.append(sub, badge, cursor, ripple);
+    sub.textContent = sessionStorage.getItem("demo-caption") ?? "";
+    badge.textContent = sessionStorage.getItem("demo-badge") ?? "";
     document.addEventListener("mousemove", (e) => {
       cursor.style.transform = `translate(${e.clientX}px, ${e.clientY}px)`;
       ripple.style.left = `${e.clientX}px`;
@@ -108,6 +110,12 @@ async function setCaption(text, stepNo, total) {
       const badge = document.getElementById("demo-badge");
       if (sub) sub.textContent = text;
       if (badge) badge.textContent = `STEP ${stepNo} / ${total}`;
+      try {
+        sessionStorage.setItem("demo-caption", text);
+        sessionStorage.setItem("demo-badge", `STEP ${stepNo} / ${total}`);
+      } catch {
+        // private mode: captions just won't survive a navigation
+      }
     },
     { text, stepNo, total },
   );
@@ -245,27 +253,32 @@ const SCENES = [
 ];
 
 // title card, recorded as the first screen
-await setCaption("PQSB Explorer demo", 0, SCENES.length);
-await page.goto("data:text/html," + encodeURIComponent(TITLE_HTML));
-await page.waitForTimeout(2600);
+try {
+  await setCaption("PQSB Explorer demo", 0, SCENES.length);
+  await page.goto("data:text/html," + encodeURIComponent(TITLE_HTML));
+  await page.waitForTimeout(2600);
 
-let stepNo = 0;
-for (const scene of SCENES) {
-  stepNo++;
-  timings.push({ step: stepNo, text: scene.caption, offsetMs: Date.now() - t0 });
-  await setCaption(scene.caption, stepNo, SCENES.length);
-  await page.waitForTimeout(500);
-  await scene.run();
-  const readMs = Math.max(1500, scene.caption.length * 45);
-  await page.waitForTimeout(readMs);
+  let stepNo = 0;
+  for (const scene of SCENES) {
+    stepNo++;
+    timings.push({ step: stepNo, text: scene.caption, offsetMs: Date.now() - t0 });
+    await setCaption(scene.caption, stepNo, SCENES.length);
+    await page.waitForTimeout(200);
+    await scene.run();
+    const readMs = Math.max(1500, scene.caption.length * 45);
+    await page.waitForTimeout(readMs);
+  }
+
+  await setCaption("Built for the Contextmaxxing Competition with SubQ Savant.", 0, SCENES.length);
+  await page.waitForTimeout(2200);
+} finally {
+  writeFileSync(
+    `${OUT}/timings.json`,
+    JSON.stringify({ base: BASE, startedAt: new Date(t0).toISOString(), timings }, null, 2),
+  );
+  await context.close();
+  await browser.close();
 }
-
-await setCaption("Built for the Contextmaxxing Competition with SubQ Savant.", 0, SCENES.length);
-await page.waitForTimeout(2200);
-
-writeFileSync(`${OUT}/timings.json`, JSON.stringify({ base: BASE, startedAt: new Date(t0).toISOString(), timings }, null, 2));
-await context.close();
-await browser.close();
 
 const videoPath = await video.path();
 console.log("recorded:", videoPath);
