@@ -185,9 +185,6 @@ export function Layout({ children }: { children: ReactNode }) {
           <div>
             <h4>Developers</h4>
             <Link to="/api-docs">API documentation</Link>
-            <a href="https://mempool.space/docs/api" target="_blank" rel="noreferrer">
-              Esplora API
-            </a>
             <a href="https://subq.ai" target="_blank" rel="noreferrer">
               Subquadratic
             </a>
