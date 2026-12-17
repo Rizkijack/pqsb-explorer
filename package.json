@@ -13,7 +13,8 @@
     "db:migrate:remote": "wrangler d1 migrations apply pqsb-explorer --remote",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.worker.json --noEmit",
     "test": "vitest run",
-    "e2e:live": "node scripts/live-e2e.mjs"
+    "e2e:live": "node scripts/live-e2e.mjs",
+    "demo:record": "node scripts/demo-record.mjs"
   },
   "dependencies": {
     "@noble/hashes": "^2.5.0",
