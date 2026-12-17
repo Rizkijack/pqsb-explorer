@@ -56,6 +56,18 @@ export function Home() {
 
   return (
     <>
+      <div className="statement">
+        <div>
+          <div className="statement-kicker">LIVE · BITCOIN · PQSB LENS</div>
+          <h1 className="statement-title">
+            The Bitcoin ledger, <span>decoded.</span>
+          </h1>
+        </div>
+        <span className="pill accent">
+          <span className="dot pulse" /> real-time
+        </span>
+      </div>
+
       <div className="stat-strip">
         <StatTile
           label="Latest block"

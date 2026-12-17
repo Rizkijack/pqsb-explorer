@@ -53,7 +53,7 @@ export function Layout({ children }: { children: ReactNode }) {
       <div className="topstrip">
         <div className="topstrip-inner">
           <label className="chip" style={{ gap: 6 }}>
-            <span className="dot" />
+            <span className="dot pulse" />
             <select
               className="net-select"
               value={network}
@@ -67,17 +67,41 @@ export function Layout({ children }: { children: ReactNode }) {
               ))}
             </select>
           </label>
-          <span className="chip">
-            BTC <strong>{net?.price && net.price.USD > 0 ? fmtUsd(net.price.USD) : "—"}</strong>
+          <div className="ticker" aria-hidden="true">
+            <div className="ticker-track">
+              {[0, 1].map((copy) => (
+                <span className="ticker-group" key={copy}>
+                  <span className="tick">
+                    <i>BTC</i>
+                    <b>{net?.price && net.price.USD > 0 ? fmtUsd(net.price.USD) : "—"}</b>
+                  </span>
+                  <span className="tick">
+                    <i>FEE</i>
+                    <b>{net?.fees ? `${net.fees.fastestFee} sat/vB` : "…"}</b>
+                  </span>
+                  <span className="tick">
+                    <i>TIP</i>
+                    <b>{net?.tip ? `#${net.tip.height.toLocaleString("en-US")}` : "…"}</b>
+                  </span>
+                  <span className="tick">
+                    <i>MEMPOOL</i>
+                    <b>{net?.mempool ? net.mempool.count.toLocaleString("en-US") : "…"}</b>
+                  </span>
+                  <span className="tick">
+                    <i>NEXT DIFF</i>
+                    <b>
+                      {net?.difficulty
+                        ? `${net.difficulty.difficultyChange > 0 ? "+" : ""}${net.difficulty.difficultyChange.toFixed(2)}%`
+                        : "…"}
+                    </b>
+                  </span>
+                </span>
+              ))}
+            </div>
+          </div>
+          <span className="pill accent">
+            <span className="dot" /> PQSB lens
           </span>
-          <span className="chip">
-            Fast fee <strong>{net?.fees ? `${net.fees.fastestFee} sat/vB` : "…"}</strong>
-          </span>
-          <span className="topstrip-spacer" />
-          <span className="chip">
-            Tip <strong>{net?.tip ? `#${net.tip.height.toLocaleString("en-US")}` : "…"}</strong>
-          </span>
-          <span className="chip">PQSB lens</span>
         </div>
       </div>
 
