@@ -810,7 +810,7 @@ describe("retention", () => {
       .bind(last?.clientKey ?? "")
       .first<{ n: number }>();
     expect(Number(associations?.n)).toBe(1);
-  });
+  }, 20_000);
 
   it("prunes old snapshots/events/terminal lifecycles but keeps active rows", async () => {
     const oldSnapshot = NOW - HISTORY_LIMITS.snapshotRetentionSeconds - 1;

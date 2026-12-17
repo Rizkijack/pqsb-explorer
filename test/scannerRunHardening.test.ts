@@ -1,10 +1,11 @@
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { Miniflare, convertV4MiniflareOptions } from "miniflare";
-import type { Env, EsploraBlock } from "../worker/types";
+import type { Env, EsploraBlock, EsploraTx } from "../worker/types";
 import {
   getLatestScanRun,
   getScanBlock,
+  MAX_CURSOR_LAG_BLOCKS,
   recordBlockScan,
   runOnDemandBlockScan,
   runScan,
@@ -59,6 +60,20 @@ function json(data: unknown, status = 200): Response {
     status,
     headers: { "content-type": "application/json" },
   });
+}
+
+function scanTx(txid: string): EsploraTx {
+  return {
+    txid,
+    version: 2,
+    locktime: 0,
+    vin: [],
+    vout: [],
+    size: 100,
+    weight: 400,
+    fee: 1,
+    status: { confirmed: true, block_height: 100, block_hash: HASH },
+  };
 }
 
 let mf: Miniflare;
@@ -148,6 +163,107 @@ describe("on-demand contiguous starts", () => {
       scannedTx: 25,
       nextStart: 25,
       error: null,
+    });
+  });
+});
+
+describe("cursor catch-up", () => {
+  const OLD_HASH = "dd".repeat(32);
+  const TIP_TXS = [scanTx("01".repeat(32)), scanTx("02".repeat(32))];
+
+  it("fast-forwards a far-behind cursor to the tip and scans it", async () => {
+    expect(MAX_CURSOR_LAG_BLOCKS).toBe(6);
+    await saveCursor(env, { height: 90, start: 5 });
+    const calls: string[] = [];
+    const tipBlock = { ...BLOCK, height: 100, tx_count: TIP_TXS.length };
+    upstreamMocks.esplora.mockImplementation(async (path: string) => {
+      calls.push(path);
+      if (path === "/mempool/recent") return json([]);
+      if (path === "/blocks") return json([tipBlock]);
+      if (path === "/block-height/100") return new Response(HASH);
+      if (path === `/block/${HASH}`) return json(tipBlock);
+      if (path === `/block/${HASH}/txs/0`) return json(TIP_TXS);
+      return json({ error: path }, 500);
+    });
+
+    await runScan(env, () => NOW * 1000);
+
+    expect(calls).toContain("/block-height/100");
+    expect(calls).not.toContain("/block-height/90");
+    expect(calls).toContain(`/block/${HASH}/txs/0`);
+    expect(await getCursor(env)).toEqual({ height: 101, start: 0 });
+    expect(await getScanBlock(env, 100)).toMatchObject({
+      height: 100,
+      hash: HASH,
+      txCount: 2,
+      scannedTx: 2,
+      nextStart: null,
+    });
+    expect(await getLatestScanRun(env)).toMatchObject({
+      status: "ok",
+      blocksScanned: 1,
+      txsScanned: 2,
+    });
+  });
+
+  it("continues the stored page when the cursor is within the lag threshold", async () => {
+    const oldBlock = { ...BLOCK, height: 94, tx_count: 100 };
+    const page = Array.from({ length: 25 }, (_, i) => scanTx(String(i).padStart(64, "0")));
+    await saveCursor(env, { height: 94, start: 25 });
+    await recordBlockScan(env, {
+      height: 94,
+      hash: OLD_HASH,
+      txCount: 100,
+      start: 0,
+      scanned: 25,
+      hits: 0,
+      nextStart: 25,
+      at: NOW - 60,
+    });
+    const calls: string[] = [];
+    upstreamMocks.esplora.mockImplementation(async (path: string) => {
+      calls.push(path);
+      if (path === "/mempool/recent") return json([]);
+      if (path === "/blocks") return json([{ ...BLOCK, height: 100 }]);
+      if (path === "/block-height/94") return new Response(OLD_HASH);
+      if (path === `/block/${OLD_HASH}`) return json(oldBlock);
+      if (path === `/block/${OLD_HASH}/txs/25`) return json(page);
+      return json({ error: path }, 500);
+    });
+
+    await runScan(env, () => NOW * 1000);
+
+    expect(calls).toContain("/block-height/94");
+    expect(calls).toContain(`/block/${OLD_HASH}/txs/25`);
+    expect(calls).not.toContain("/block-height/100");
+    expect(await getCursor(env)).toEqual({ height: 94, start: 50 });
+    expect(await getScanBlock(env, 94)).toMatchObject({
+      hash: OLD_HASH,
+      txCount: 100,
+      scannedTx: 50,
+      nextStart: 50,
+    });
+  });
+
+  it("waits without scanning when the cursor is beyond the tip", async () => {
+    await saveCursor(env, { height: 101, start: 0 });
+    const calls: string[] = [];
+    upstreamMocks.esplora.mockImplementation(async (path: string) => {
+      calls.push(path);
+      if (path === "/mempool/recent") return json([]);
+      if (path === "/blocks") return json([{ ...BLOCK, height: 100 }]);
+      return json({ error: path }, 500);
+    });
+
+    await runScan(env, () => NOW * 1000);
+
+    expect(calls).toEqual(["/mempool/recent", "/blocks"]);
+    expect(await getCursor(env)).toEqual({ height: 101, start: 0 });
+    expect(await getScanBlock(env, 100)).toBeNull();
+    expect(await getLatestScanRun(env)).toMatchObject({
+      status: "ok",
+      blocksScanned: 0,
+      txsScanned: 0,
     });
   });
 });

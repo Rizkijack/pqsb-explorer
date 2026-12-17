@@ -20,6 +20,14 @@ export const DEFAULT_SCAN_RUN_LIMIT = 20;
 export const MAX_SCAN_RUN_LIMIT = 100;
 export const DEFAULT_SCAN_BLOCK_LIMIT = 50;
 export const MAX_SCAN_BLOCK_LIMIT = 200;
+/**
+ * Maximum number of blocks the cron cursor may lag behind the tip before it is
+ * fast-forwarded to the tip. Cron scans one 25-transaction page per 10 minutes,
+ * so a cursor farther behind than a handful of blocks cannot catch up while new
+ * blocks keep arriving. Catch-up intentionally prioritizes recent blocks;
+ * historical blocks remain available through on-demand scans.
+ */
+export const MAX_CURSOR_LAG_BLOCKS = 6;
 const MAX_ERROR_CHARS = 500;
 
 interface ScanRunRow {
@@ -634,7 +642,8 @@ export async function runOnDemandBlockScan(
 /**
  * Cron scan, budgeted for the Workers free tier (<50 subrequests):
  *  - 8 recent mempool transactions,
- *  - one 25-tx page of the next block from the stored cursor.
+ *  - one 25-tx page of the next block from the stored cursor, restarting at the
+ *    tip when that cursor is more than MAX_CURSOR_LAG_BLOCKS behind.
  *
  * Telemetry uses D1 only; no upstream calls are added. Errors stay best-effort
  * and are now recorded on the run and per-block rows.
@@ -674,7 +683,13 @@ export async function runScan(env: Env, now: () => number = Date.now): Promise<v
   try {
     const tip = (await upstreamJson<EsploraBlock[]>(await esplora("/blocks", 60)))[0];
     let cursor = await getCursor(env);
-    if (!cursor) cursor = { height: tip.height, start: 0 };
+    // A cursor far behind the tip cannot catch up one page per cron run. Reset
+    // it so recent blocks are prioritized; historical blocks stay available
+    // through on-demand scans. A cursor within the threshold keeps its page,
+    // and one beyond the tip is left untouched so the wait below still applies.
+    if (!cursor || tip.height - cursor.height > MAX_CURSOR_LAG_BLOCKS) {
+      cursor = { height: tip.height, start: 0 };
+    }
 
     // A cursor beyond the tip is the normal caught-up state; wait for the next
     // block instead of re-scanning the same tip page every cron invocation.
