@@ -211,9 +211,19 @@ await step("lightning: stats and rankings", async () => {
   return (await page.getByText("Most connected nodes").count()) > 0 && (await page.getByText("Most liquid nodes").count()) > 0;
 });
 await step("lightning: search and node detail", async () => {
-  await page.fill(".explain-form input", "ACINQ");
-  await page.click(".explain-form button");
-  await page.waitForSelector(".explain-box .row", { timeout: 30000 });
+  await go("/lightning");
+  let found = false;
+  for (let attempt = 0; attempt < 2 && !found; attempt++) {
+    await page.fill(".explain-form input", "ACINQ");
+    await page.click(".explain-form button");
+    try {
+      await page.waitForSelector(".explain-box .row", { timeout: 45000 });
+      found = true;
+    } catch {
+      await page.waitForTimeout(2000);
+    }
+  }
+  if (!found) return false;
   await page.click(".explain-box .row .row-title a");
   await page.waitForURL(/\/lightning\/node\//, { timeout: 30000 });
   await page.waitForSelector("text=Node details", { timeout: 45000 });

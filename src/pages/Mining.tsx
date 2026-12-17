@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Panel, StateView } from "../components/ui";
 import { fmtHashrate, fmtNum, fmtPercent } from "../lib/format";
 import type { MiningData, MiningHistory } from "../lib/types";
@@ -123,6 +124,7 @@ function BigChart({
   color: string;
   formatY: (n: number) => string;
 }) {
+  const [hover, setHover] = useState<number | null>(null);
   if (points.length < 2) return <div className="state">No history yet.</div>;
   const w = 960;
   const h = 240;
@@ -144,7 +146,29 @@ function BigChart({
   const xTicks = [0, 0.5, 1].map((f) => xMin + f * (xMax - xMin));
   const date = (t: number) => new Date(t * 1000).toISOString().slice(0, 10);
   return (
-    <svg viewBox={`0 0 ${w} ${h}`} width="100%" height={h} role="img" aria-label="Difficulty history">
+    <svg
+      viewBox={`0 0 ${w} ${h}`}
+      width="100%"
+      height={h}
+      role="img"
+      aria-label="Difficulty history"
+      style={{ cursor: "crosshair" }}
+      onMouseMove={(e) => {
+        const rect = e.currentTarget.getBoundingClientRect();
+        const x = ((e.clientX - rect.left) / rect.width) * w;
+        let best = 0;
+        let bestD = Infinity;
+        points.forEach((p, i) => {
+          const dist = Math.abs(sx(p.x) - x);
+          if (dist < bestD) {
+            bestD = dist;
+            best = i;
+          }
+        });
+        setHover(best);
+      }}
+      onMouseLeave={() => setHover(null)}
+    >
       {yTicks.map((t) => (
         <g key={t}>
           <line x1={padL} x2={w - padR} y1={sy(t)} y2={sy(t)} stroke="var(--border-soft)" strokeWidth="1" />
@@ -160,6 +184,38 @@ function BigChart({
       ))}
       <path d={area} fill={color} opacity="0.08" />
       <path d={line} fill="none" stroke={color} strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
+      {hover !== null ? (
+        <g pointerEvents="none">
+          <line
+            x1={sx(points[hover].x)}
+            x2={sx(points[hover].x)}
+            y1={padT}
+            y2={h - padB}
+            stroke={color}
+            strokeDasharray="3 3"
+            opacity="0.6"
+          />
+          <circle cx={sx(points[hover].x)} cy={sy(points[hover].y)} r="3.2" fill={color} />
+          <text
+            x={Math.min(sx(points[hover].x) + 8, w - padR - 96)}
+            y={padT + 12}
+            fill="var(--text)"
+            fontSize="11"
+            fontFamily="var(--mono)"
+          >
+            {date(points[hover].x)}
+          </text>
+          <text
+            x={Math.min(sx(points[hover].x) + 8, w - padR - 96)}
+            y={padT + 26}
+            fill="var(--muted)"
+            fontSize="11"
+            fontFamily="var(--mono)"
+          >
+            {formatY(points[hover].y)}
+          </text>
+        </g>
+      ) : null}
     </svg>
   );
 }

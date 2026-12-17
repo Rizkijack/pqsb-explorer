@@ -5,6 +5,7 @@ import type { Block, ExplainResult, Network, PqsbRow, RecentTx } from "../lib/ty
 import { useApi } from "../lib/useApi";
 import { api, apiPost, ApiError } from "../lib/api";
 import { BlockRow, RecentTxRow } from "../components/lists";
+import { CountUp } from "../components/CountUp";
 import { Badge, Panel, Spinner, StatTile, StateView } from "../components/ui";
 
 export function Home() {
@@ -56,17 +57,39 @@ export function Home() {
 
   return (
     <>
-      <div className="statement">
-        <div>
-          <div className="statement-kicker">LIVE · BITCOIN · PQSB LENS</div>
-          <h1 className="statement-title">
-            The Bitcoin ledger, <span>decoded.</span>
-          </h1>
+      <section className="poster">
+        <div className="poster-head">
+          <span className="poster-kicker">PQSB EXPLORER // BITCOIN</span>
+          <span className="pill accent">
+            <span className="dot pulse" /> live
+          </span>
         </div>
-        <span className="pill accent">
-          <span className="dot pulse" /> real-time
-        </span>
-      </div>
+        <h1 className="poster-title">
+          <span>Every block.</span>
+          <span>Every spend.</span>
+          <span className="outline">Quantum lens.</span>
+        </h1>
+        <div className="poster-foot">
+          <div className="poster-stat">
+            <b>
+              <CountUp value={tip?.height ?? 0} format={(n) => `#${Math.round(n).toLocaleString("en-US")}`} />
+            </b>
+            <span>latest block</span>
+          </div>
+          <div className="poster-stat">
+            <b>{mem ? fmtNum(mem.count) : "…"}</b>
+            <span>mempool txs</span>
+          </div>
+          <div className="poster-stat">
+            <b>{fees ? `${fees.fastestFee}` : "…"}</b>
+            <span>sat/vB fastest</span>
+          </div>
+          <div className="poster-stat">
+            <b>{net?.price && net.price.USD > 0 ? fmtUsd(net.price.USD) : "…"}</b>
+            <span>BTC price</span>
+          </div>
+        </div>
+      </section>
 
       <div className="stat-strip">
         <StatTile
@@ -81,7 +104,7 @@ export function Home() {
         />
         <StatTile
           label="Mempool transactions"
-          value={mem ? fmtNum(mem.count) : "…"}
+          value={mem ? <CountUp value={mem.count} format={(n) => fmtNum(Math.round(n))} /> : "…"}
           sub={mem ? fmtBytes(mem.vsize) : " "}
         />
         <StatTile
@@ -91,7 +114,13 @@ export function Home() {
         />
         <StatTile
           label="BTC price"
-          value={net?.price ? fmtUsd(net.price.USD) : "…"}
+          value={
+            net?.price && net.price.USD > 0 ? (
+              <CountUp value={net.price.USD} format={(n) => fmtUsd(Math.round(n))} />
+            ) : (
+              "…"
+            )
+          }
           sub="mempool.space"
         />
         <StatTile

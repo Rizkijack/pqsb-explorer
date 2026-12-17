@@ -1552,9 +1552,100 @@ a:hover {
   }
 }
 
+/* poster hero */
+.poster {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--border-soft);
+  border-radius: 16px;
+  padding: 24px 26px 18px;
+  margin: 2px 0 16px;
+  background:
+    radial-gradient(900px 300px at 100% 0%, rgba(200, 255, 61, 0.07), transparent 60%),
+    radial-gradient(700px 260px at 0% 100%, rgba(79, 140, 255, 0.1), transparent 60%),
+    linear-gradient(135deg, #0d0d13, #08080b);
+}
+
+.poster::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(0deg, transparent 0 3px, rgba(255, 255, 255, 0.012) 3px 4px);
+}
+
+.poster-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.poster-kicker {
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.18em;
+  color: var(--muted);
+}
+
+.poster-title {
+  margin: 0;
+  display: grid;
+  gap: 0;
+  font-size: clamp(42px, 6.4vw, 82px);
+  line-height: 0.92;
+  letter-spacing: -0.05em;
+  font-weight: 850;
+  text-transform: uppercase;
+}
+
+.poster-title .outline {
+  color: var(--accent);
+}
+
+@supports (-webkit-text-stroke: 1px #000) {
+  .poster-title .outline {
+    color: transparent;
+    -webkit-text-stroke: 1.5px var(--accent);
+  }
+}
+
+.poster-foot {
+  display: flex;
+  gap: 30px;
+  margin-top: 22px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-soft);
+  flex-wrap: wrap;
+}
+
+.poster-stat b {
+  display: block;
+  font-family: var(--mono);
+  font-size: 20px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+.poster-stat span {
+  font-family: var(--mono);
+  font-size: 9.5px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
 @media (max-width: 860px) {
-  .statement-title {
-    font-size: 23px;
+  .poster {
+    padding: 18px;
+  }
+  .poster-foot {
+    gap: 18px;
+  }
+  .poster-stat b {
+    font-size: 16px;
   }
   .stat .value,
   .kpi .value {

@@ -48,4 +48,16 @@ await page.waitForTimeout(500);
 const raceNums = await page.locator(".race-num").allTextContents();
 console.log("explainer race:", JSON.stringify(raceNums));
 
+// 5) the difficulty chart shows a tooltip on hover
+await page.goto(base + "/mining", { waitUntil: "networkidle", timeout: 60000 });
+const svg = page.locator('svg[aria-label="Difficulty history"]');
+await svg.scrollIntoViewIfNeeded();
+await page.waitForTimeout(800);
+const box = await svg.boundingBox();
+const before = await svg.locator("text").count();
+if (box) await page.mouse.move(box.x + box.width * 0.6, box.y + box.height * 0.5);
+await page.waitForTimeout(300);
+const after = await svg.locator("text").count();
+console.log("chart tooltip texts: before", before, "after", after);
+
 await browser.close();
