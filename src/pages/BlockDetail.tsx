@@ -2,13 +2,19 @@ import { useEffect, useState } from "react";
 import { TxRow } from "../components/lists";
 import { Badge, Crumb, Kv, LoadMore, Panel, StateView } from "../components/ui";
 import { api } from "../lib/api";
-import { fmtBytes, fmtDate, fmtNum, shortHash } from "../lib/format";
+import { fmtBtc, fmtBytes, fmtDate, fmtNum, shortHash } from "../lib/format";
+import { identifyPool } from "../lib/pools";
 import { Link } from "../lib/router";
 import type { Block, PqsbScanResult, Tx } from "../lib/types";
 import { useApi } from "../lib/useApi";
 
 export function BlockDetail({ id }: { id: string }) {
   const { data: block, loading, error } = useApi<Block>(`/block/${id}`);
+  const { data: blockStatus } = useApi<{ in_best_chain: boolean; next_best?: string }>(
+    block ? `/block/${block.id}/status` : null,
+  );
+  const { data: coinbaseTxid } = useApi<string>(block ? `/block/${block.id}/txid/0` : null);
+  const { data: coinbase } = useApi<Tx>(coinbaseTxid ? `/tx/${coinbaseTxid}` : null);
   const [pageStart, setPageStart] = useState(0);
   const [loaded, setLoaded] = useState<Tx[]>([]);
   const { data: page } = useApi<Tx[]>(block ? `/block/${block.id}/txs?start=${pageStart}` : null);
@@ -20,6 +26,11 @@ export function BlockDetail({ id }: { id: string }) {
   const [scan, setScan] = useState<PqsbScanResult | null>(null);
   const [scanError, setScanError] = useState<string | null>(null);
   const [scanBusy, setScanBusy] = useState(false);
+
+  const subsidy = block ? Math.floor(5_000_000_000 / 2 ** Math.floor(block.height / 210_000)) : 0;
+  const coinbaseOut = coinbase ? coinbase.vout.reduce((s, v) => s + v.value, 0) : null;
+  const blockFees = coinbaseOut !== null ? Math.max(0, coinbaseOut - subsidy) : null;
+  const pool = coinbase ? identifyPool(coinbase.vin[0]?.scriptsig ?? "") : null;
 
   async function runScan(startAt = 0) {
     if (!block || scanBusy) return;
@@ -44,6 +55,9 @@ export function BlockDetail({ id }: { id: string }) {
             <div className="page-head">
               <div>
                 <h1>Block #{fmtNum(block.height)}</h1>
+                {blockStatus && !blockStatus.in_best_chain ? (
+                  <Badge tone="red">orphaned: not in the best chain</Badge>
+                ) : null}
                 <p className="mono" style={{ color: "var(--muted)", wordBreak: "break-all" }}>
                   {block.id}
                 </p>
@@ -89,6 +103,18 @@ export function BlockDetail({ id }: { id: string }) {
                   ["Bits", block.bits.toString(16).padStart(8, "0")],
                   ["Difficulty", fmtNum(block.difficulty, 4)],
                   ["Median time", fmtDate(block.mediantime)],
+                  ["Mining pool", pool ?? <span style={{ color: "var(--muted)" }}>unknown (no known tag in the coinbase)</span>],
+                  ["Block reward", coinbaseOut !== null ? `${fmtBtc(coinbaseOut)} (${fmtNum(coinbaseOut)} sats)` : "…"],
+                  ["Subsidy", fmtBtc(subsidy)],
+                  ["Fees", blockFees !== null ? fmtBtc(blockFees) : "…"],
+                  [
+                    "Chain status",
+                    blockStatus
+                      ? blockStatus.in_best_chain
+                        ? "in the best chain"
+                        : "NOT in the best chain (orphaned)"
+                      : "…",
+                  ],
                 ]}
               />
             </Panel>

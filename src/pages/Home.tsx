@@ -55,6 +55,11 @@ export function Home() {
   const fees = net?.fees;
   const mem = net?.mempool;
   const diff = net?.difficulty;
+  const HALVING = 210_000;
+  const nextHalving = tip ? (Math.floor(tip.height / HALVING) + 1) * HALVING : null;
+  const blocksToHalving = tip && nextHalving ? nextHalving - tip.height : null;
+  const daysToHalving = blocksToHalving !== null ? (blocksToHalving * 10) / 60 / 24 : null;
+  const subsidy = tip ? Math.floor(5_000_000_000 / 2 ** Math.floor(tip.height / HALVING)) : null;
 
   return (
     <>
@@ -129,6 +134,23 @@ export function Home() {
           value={diff ? fmtPercent(diff.difficultyChange) : "…"}
           sub={diff ? `${fmtNum(diff.remainingBlocks)} blocks left` : " "}
         />
+      </div>
+
+      <div className="market-line">
+        <span>
+          HALVING #{nextHalving ? nextHalving / HALVING : "…"} in{" "}
+          <b>{blocksToHalving !== null ? fmtNum(blocksToHalving) : "…"}</b> blocks · ~
+          <b>{daysToHalving !== null ? Math.round(daysToHalving) : "…"}</b> days
+        </span>
+        <span>
+          SUBSIDY <b>{subsidy !== null ? `${(subsidy / 1e8).toFixed(3)} BTC` : "…"}</b>
+        </span>
+        <span>
+          NEXT DIFFICULTY <b>{diff ? fmtPercent(diff.difficultyChange) : "…"}</b>
+        </span>
+        <span>
+          MEMPOOL <b>{mem ? fmtNum(mem.count) : "…"}</b> txs
+        </span>
       </div>
 
       <div className="cards">

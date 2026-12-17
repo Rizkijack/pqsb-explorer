@@ -25,6 +25,13 @@ export interface TxStatus {
   block_time?: number;
 }
 
+export interface TxOutspend {
+  spent: boolean;
+  txid?: string;
+  vin?: number;
+  status?: TxStatus;
+}
+
 export interface Tx {
   txid: string;
   version: number;

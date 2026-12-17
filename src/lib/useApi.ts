@@ -8,8 +8,8 @@ export interface ApiState<T> {
   loading: boolean;
 }
 
-/** Small data-fetching hook: re-runs when the path changes, aborts on unmount. */
-export function useApi<T>(path: string | null): ApiState<T> {
+/** Small data-fetching hook: re-runs when the path, the network or the caller's tick changes. */
+export function useApi<T>(path: string | null, tick = 0): ApiState<T> {
   const [state, setState] = useState<ApiState<T>>({ data: null, error: null, loading: !!path });
   const network = useNetwork();
 
@@ -35,7 +35,7 @@ export function useApi<T>(path: string | null): ApiState<T> {
       alive = false;
       controller.abort();
     };
-  }, [path, network]);
+  }, [path, network, tick]);
 
   return state;
 }

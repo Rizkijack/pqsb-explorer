@@ -1,5 +1,5 @@
 import type { Env, EsploraBlock, EsploraTx } from "./types";
-import { esplora, stats, json, upstreamJson, upstreamText, broadcastRawTx, priceHistory, HttpError, parseNetwork, type Network } from "./upstream";
+import { esplora, stats, json, upstreamJson, upstreamText, broadcastRawTx, broadcastPackage, priceHistory, HttpError, parseNetwork, type Network } from "./upstream";
 import { classifyQuery } from "./search";
 import {
   detectPqsb,
@@ -87,6 +87,10 @@ async function handleApi(env: Env, url: URL, request: Request): Promise<Response
   switch (parts[0]) {
     case "network":
       return network(net);
+    case "tip":
+      return tip(net);
+    case "fee-estimates":
+      return p("/fee-estimates", 60);
     case "price":
       if (seg(1) === "history") {
         if (net !== "mainnet") return json({ error: "Not Found", detail: "Price history is mainnet only" }, 404);
@@ -104,6 +108,11 @@ async function handleApi(env: Env, url: URL, request: Request): Promise<Response
         const start = param("start");
         return p(`/block/${hash}/txs${start ? `/${start}` : ""}`, 60);
       }
+      if (seg(2) === "status") return p(`/block/${hash}/status`, 10);
+      if (seg(2) === "txid") {
+        const index = Number(seg(3) ?? "0") || 0;
+        return p(`/block/${hash}/txid/${index}`, 86400);
+      }
       return p(`/block/${hash}`, 30);
     }
     case "tx": {
@@ -120,7 +129,23 @@ async function handleApi(env: Env, url: URL, request: Request): Promise<Response
         if (result.ok) return json({ txid: result.txid });
         return json({ error: "Broadcast Failed", detail: result.detail }, result.status === 400 ? 400 : 502);
       }
+      if (txid === "package") {
+        if (request.method !== "POST") return json({ error: "Method Not Allowed", detail: "POST {hexes: [...]}" }, 405);
+        const body = (await request.json().catch(() => ({}))) as { hexes?: string[] };
+        const hexes = (body.hexes ?? []).map((h) => h.replace(/\s+/g, ""));
+        if (
+          !hexes.length ||
+          hexes.length > 25 ||
+          hexes.some((h) => !/^[0-9a-fA-F]{40,4000000}$/.test(h) || h.length % 2 !== 0)
+        ) {
+          return json({ error: "Bad Request", detail: "hexes must be 1-25 raw transaction hex strings" }, 400);
+        }
+        const result = await broadcastPackage(hexes, net);
+        if (result.ok) return json({ txid: result.txid });
+        return json({ error: "Broadcast Failed", detail: result.detail }, result.status === 400 ? 400 : 502);
+      }
       if (seg(2) === "status") return p(`/tx/${txid}/status`, 30);
+      if (seg(2) === "outspends") return p(`/tx/${txid}/outspends`, 30);
       if (seg(2) === "hex") return p(`/tx/${txid}/hex`, 3600);
       return p(`/tx/${txid}`, 30);
     }
@@ -134,6 +159,11 @@ async function handleApi(env: Env, url: URL, request: Request): Promise<Response
     case "address": {
       const addr = seg(1);
       if (!addr) break;
+      if (addr === "prefix") {
+        const prefix = seg(2);
+        if (!prefix) return json({ error: "Bad Request", detail: "prefix required" }, 400);
+        return p(`/address-prefix/${prefix}`, 300);
+      }
       if (seg(2) === "txs") {
         const start = param("start");
         return p(`/address/${addr}/txs${start ? `/${start}` : ""}`, 60);
@@ -192,6 +222,20 @@ async function handleApi(env: Env, url: URL, request: Request): Promise<Response
 async function resolveBlock(id: string, net: Network): Promise<string> {
   if (/^\d+$/.test(id)) return upstreamText(await esplora(`/block-height/${id}`, 3600, net));
   return id;
+}
+
+async function maybeText(res: Response): Promise<string | null> {
+  return res.ok ? (await res.text()).trim() : null;
+}
+
+async function tip(net: Network): Promise<Response> {
+  const [heightRes, hashRes] = await Promise.all([
+    esplora("/blocks/tip/height", 5, net),
+    esplora("/blocks/tip/hash", 5, net),
+  ]);
+  const [heightText, hash] = await Promise.all([maybeText(heightRes), maybeText(hashRes)]);
+  const height = heightText !== null ? Number(heightText) : null;
+  return json({ height: Number.isFinite(height) ? height : null, hash, network: net });
 }
 
 async function passthrough(path: string, ttl: number, net: Network): Promise<Response> {

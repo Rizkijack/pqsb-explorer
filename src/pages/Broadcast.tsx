@@ -20,16 +20,33 @@ export function Broadcast() {
   const [broadcasting, setBroadcasting] = useState(false);
   const [broadcast, setBroadcast] = useState<BroadcastResponse | null>(null);
   const [broadcastError, setBroadcastError] = useState<string | null>(null);
+  const [mode, setMode] = useState<"single" | "package">("single");
+  const [packageHexes, setPackageHexes] = useState<string[]>([]);
+  const [packageTxs, setPackageTxs] = useState<DecodedTx[] | null>(null);
 
   async function preview() {
     setBusy(true);
     setError(null);
     setDecoded(null);
     setPrevoutValues(null);
+    setPackageTxs(null);
     setBroadcast(null);
     setBroadcastError(null);
     setConfirmed(false);
     try {
+      if (mode === "package") {
+        const lines = hex
+          .split(/\r?\n/)
+          .map((l) => l.trim())
+          .filter(Boolean);
+        if (!lines.length) throw new Error("Paste one raw transaction hex per line");
+        if (lines.length > 25) throw new Error("A package holds at most 25 transactions");
+        const txs: DecodedTx[] = [];
+        for (const line of lines) txs.push(await decodeTx(line));
+        setPackageHexes(lines);
+        setPackageTxs(txs);
+        return;
+      }
       const d = await decodeTx(hex);
       setDecoded(d);
       const spendable = d.inputs.filter((i) => !i.coinbase);
@@ -68,6 +85,19 @@ export function Broadcast() {
     }
   }
 
+  async function broadcastPackage() {
+    if (!packageHexes.length || !confirmed || broadcasting) return;
+    setBroadcasting(true);
+    setBroadcastError(null);
+    try {
+      setBroadcast(await apiPost<BroadcastResponse>("/tx/package", { hexes: packageHexes }));
+    } catch (err) {
+      setBroadcastError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBroadcasting(false);
+    }
+  }
+
   const inputTotal = prevoutValues ? prevoutValues.reduce((s, v) => s + v, 0) : null;
   const fee = inputTotal !== null && decoded ? inputTotal - decoded.totalOut : null;
 
@@ -87,12 +117,34 @@ export function Broadcast() {
 
       <Panel title="Raw transaction hex">
         <div style={{ padding: 16 }}>
+          <div style={{ display: "flex", gap: 6, marginBottom: 10 }}>
+            <button
+              className={`btn${mode === "single" ? " primary" : ""}`}
+              onClick={() => {
+                setMode("single");
+                setDecoded(null);
+                setPackageTxs(null);
+              }}
+            >
+              Single transaction
+            </button>
+            <button
+              className={`btn${mode === "package" ? " primary" : ""}`}
+              onClick={() => {
+                setMode("package");
+                setDecoded(null);
+                setPackageTxs(null);
+              }}
+            >
+              Package (CPFP)
+            </button>
+          </div>
           <textarea
             value={hex}
             onChange={(e) => setHex(e.target.value)}
-            placeholder="0200000001ab…"
+            placeholder={mode === "package" ? "one raw transaction hex per line…" : "0200000001ab…"}
             spellCheck={false}
-            rows={6}
+            rows={mode === "package" ? 10 : 6}
             style={{
               width: "100%",
               background: "var(--bg-deep)",
@@ -209,6 +261,59 @@ export function Broadcast() {
               <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
                 <button className="btn primary" onClick={broadcastTx} disabled={!confirmed || broadcasting}>
                   {broadcasting ? "Broadcasting…" : "Broadcast transaction"}
+                </button>
+                {broadcast ? (
+                  <span style={{ fontSize: 12.5 }}>
+                    Accepted as{" "}
+                    <Link className="mono" to={`/tx/${broadcast.txid}`}>
+                      {broadcast.txid}
+                    </Link>
+                  </span>
+                ) : null}
+              </div>
+              {broadcastError ? <div className="explain-error">Broadcast failed: {broadcastError}</div> : null}
+            </div>
+          </Panel>
+        </>
+      ) : null}
+
+      {packageTxs ? (
+        <>
+          <div style={{ height: 12 }} />
+          <Panel title="Package preview" action={<Badge tone="blue">{packageTxs.length} txs</Badge>}>
+            <div className="table-wrap">
+              <table className="data">
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>Txid</th>
+                    <th>vsize</th>
+                    <th>Outputs</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {packageTxs.map((t, i) => (
+                    <tr key={t.txid}>
+                      <td>{i + 1}</td>
+                      <td className="mono">{t.txid.slice(0, 20)}…</td>
+                      <td>{t.vsize}</td>
+                      <td className="mono">{t.totalOut} sats</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div style={{ padding: "0 16px 16px" }}>
+              <div className="notice amber" style={{ margin: "0 0 10px" }}>
+                A package is broadcast together: the parent and its child. Irreversible once accepted by the network.
+              </div>
+              <label style={{ display: "flex", gap: 8, alignItems: "center", margin: "12px 0", fontSize: 12.5, color: "var(--text-dim)" }}>
+                <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />
+                I checked the package and want to broadcast it.
+              </label>
+              <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+                <button className="btn primary" onClick={broadcastPackage} disabled={!confirmed || broadcasting}>
+                  {broadcasting ? "Broadcasting…" : "Broadcast package"}
                 </button>
                 {broadcast ? (
                   <span style={{ fontSize: 12.5 }}>

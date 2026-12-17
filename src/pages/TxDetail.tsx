@@ -3,12 +3,15 @@ import { Badge, Crumb, Kv, Panel, Spinner, StateView } from "../components/ui";
 import { api, apiPost, ApiError } from "../lib/api";
 import { decodeOpReturn, fmtBtc, fmtBytes, fmtDate, fmtNum, fmtVsize, satVb, shortHash } from "../lib/format";
 import { Link } from "../lib/router";
-import type { ExplainResult, PqsbTxLookup, Tx } from "../lib/types";
+import type { ExplainResult, PqsbTxLookup, Tx, TxOutspend } from "../lib/types";
 import { useApi } from "../lib/useApi";
+import { useTip } from "../lib/tip";
 
 export function TxDetail({ txid }: { txid: string }) {
   const { data: tx, loading, error } = useApi<Tx>(`/tx/${txid}`);
   const { data: pqsb } = useApi<PqsbTxLookup>(`/pqsb/tx/${txid}`);
+  const tip = useTip();
+  const { data: outspends } = useApi<TxOutspend[]>(tx ? `/tx/${txid}/outspends` : null);
   const [hex, setHex] = useState<string | null>(null);
   const [hexBusy, setHexBusy] = useState(false);
   const [hexError, setHexError] = useState<string | null>(null);
@@ -65,11 +68,21 @@ export function TxDetail({ txid }: { txid: string }) {
 
   const vsize = tx ? Math.ceil(tx.weight / 4) : null;
   const outTotal = tx ? tx.vout.reduce((s, v) => s + v.value, 0) : null;
+  const confirmations =
+    tx?.status.confirmed && tx.status.block_height && tip.height ? tip.height - tx.status.block_height + 1 : 0;
+  const rbf = tx?.vin.some((v) => v.sequence < 0xfffffffe) ?? false;
 
   return (
     <>
       <Crumb items={[{ label: "Transactions", to: "/txs" }, { label: shortHash(txid, 10, 8) }]} />
-      <StateView loading={loading && !tx} error={error}>
+      <StateView
+        loading={loading && !tx}
+        error={
+          error === "Not Found"
+            ? "transaction not found: it may have been replaced (RBF), expired, or been dropped from the mempool"
+            : error
+        }
+      >
         {tx ? (
           <>
             <div className="page-head">
@@ -77,6 +90,7 @@ export function TxDetail({ txid }: { txid: string }) {
                 <h1 style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
                   Transaction{" "}
                   {tx.status.confirmed ? <Badge tone="green">confirmed</Badge> : <Badge tone="amber">mempool</Badge>}
+                  {rbf ? <Badge tone="purple">RBF</Badge> : null}
                 </h1>
                 <p className="mono" style={{ color: "var(--muted)", wordBreak: "break-all" }}>
                   {tx.txid}
@@ -102,6 +116,8 @@ export function TxDetail({ txid }: { txid: string }) {
                   ],
                   ["Fee", `${fmtNum(tx.fee)} sats (${fmtBtc(tx.fee)})`],
                   ["Fee rate", satVb(tx.fee, vsize)],
+                  ["Confirmations", tx.status.confirmed ? fmtNum(confirmations) : "0 (unconfirmed)"],
+                  ["Replaceable (BIP125)", rbf ? "yes: an input sequence signals RBF" : "no"],
                   ["Size", fmtBytes(tx.size)],
                   ["Virtual size", fmtVsize(vsize)],
                   ["Weight", `${fmtNum(tx.weight)} WU`],
@@ -175,6 +191,12 @@ export function TxDetail({ txid }: { txid: string }) {
                       <div className="io-value">{fmtBtc(vout.value)}</div>
                       <div className="io-note">
                         #{i} · {vout.scriptpubkey_type}
+                        {outspends?.[i]?.spent && outspends[i].txid ? (
+                          <>
+                            {" "}· spent by{" "}
+                            <Link to={`/tx/${outspends[i].txid}`}>{shortHash(outspends[i].txid, 8, 6)}</Link>
+                          </>
+                        ) : null}
                       </div>
                     </div>
                   );

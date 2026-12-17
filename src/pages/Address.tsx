@@ -4,6 +4,7 @@ import { Badge, Crumb, Kv, LoadMore, Panel, StateView } from "../components/ui";
 import { api } from "../lib/api";
 import { fmtBtc, fmtNum } from "../lib/format";
 import { Link } from "../lib/router";
+import { isWatched, toggleWatch, useWatchlist } from "../lib/watchlist";
 import type { AddressStats, Tx, Utxo } from "../lib/types";
 import { useApi } from "../lib/useApi";
 
@@ -11,7 +12,10 @@ export function Address({ addr }: { addr: string }) {
   const { data: stats, loading, error } = useApi<AddressStats>(`/address/${addr}`);
   const { data: firstPage } = useApi<Tx[]>(`/address/${addr}/txs`);
   const { data: utxos } = useApi<Utxo[]>(`/address/${addr}/utxo`);
-  const [tab, setTab] = useState<"txs" | "utxo">("txs");
+  const { data: mempoolTxs } = useApi<Tx[]>(`/address/${addr}/mempool`);
+  const watchlist = useWatchlist();
+  const watching = watchlist.some((w) => w.address === addr) || isWatched(addr);
+  const [tab, setTab] = useState<"txs" | "utxo" | "mempool">("txs");
   const [loaded, setLoaded] = useState<Tx[]>([]);
   const [busy, setBusy] = useState(false);
 
@@ -33,6 +37,8 @@ export function Address({ addr }: { addr: string }) {
 
   const chain = stats?.chain_stats;
   const mem = stats?.mempool_stats;
+  const utxoList = utxos ?? [];
+  const shownUtxos = utxoList.slice(0, 100);
   const confirmedBalance = chain ? chain.funded_txo_sum - chain.spent_txo_sum : 0;
   const memBalance = mem ? mem.funded_txo_sum - mem.spent_txo_sum : 0;
   const totalReceived = (chain?.funded_txo_sum ?? 0) + (mem?.funded_txo_sum ?? 0);
@@ -51,6 +57,14 @@ export function Address({ addr }: { addr: string }) {
                 <p className="mono" style={{ color: "var(--muted)", wordBreak: "break-all" }}>
                   {addr}
                 </p>
+              </div>
+              <div style={{ display: "flex", gap: 8 }}>
+                <button className="btn" onClick={() => toggleWatch(addr)}>
+                  {watching ? "★ Watching" : "☆ Watch"}
+                </button>
+                <Link className="btn" to="/watchlist">
+                  Watchlist
+                </Link>
               </div>
             </div>
 
@@ -96,7 +110,10 @@ export function Address({ addr }: { addr: string }) {
                   Transactions ({fmtNum(loaded.length)} loaded)
                 </button>
                 <button className={tab === "utxo" ? "active" : ""} onClick={() => setTab("utxo")}>
-                  UTXOs ({fmtNum(utxos?.length ?? 0)})
+                  UTXOs ({fmtNum(utxoList.length)})
+                </button>
+                <button className={tab === "mempool" ? "active" : ""} onClick={() => setTab("mempool")}>
+                  Mempool ({fmtNum(mempoolTxs?.length ?? 0)})
                 </button>
               </div>
               {tab === "txs" ? (
@@ -107,7 +124,7 @@ export function Address({ addr }: { addr: string }) {
                   {loaded.length > 0 ? <LoadMore onClick={loadMore} loading={busy} label="Load 25 older transactions" /> : null}
                   {loaded.length === 0 ? <div className="state">No transactions for this address yet.</div> : null}
                 </>
-              ) : (
+              ) : tab === "utxo" ? (
                 <div className="table-wrap">
                   <table className="data">
                     <thead>
@@ -119,7 +136,7 @@ export function Address({ addr }: { addr: string }) {
                       </tr>
                     </thead>
                     <tbody>
-                      {(utxos ?? []).map((u) => (
+                      {shownUtxos.map((u) => (
                         <tr key={`${u.txid}:${u.vout}`}>
                           <td>
                             <Link className="hash" to={`/tx/${u.txid}`}>
@@ -134,7 +151,23 @@ export function Address({ addr }: { addr: string }) {
                     </tbody>
                   </table>
                   {(utxos ?? []).length === 0 ? <div className="state">No unspent outputs.</div> : null}
+                  {utxoList.length > 100 ? (
+                    <div className="state">
+                      Showing the first 100 of {fmtNum(utxoList.length)} UTXOs. Large addresses are capped to keep the
+                      page fast.
+                    </div>
+                  ) : null}
                 </div>
+              ) : (
+                <>
+                  {(mempoolTxs ?? []).map((tx) => (
+                    <TxRow key={tx.txid} tx={tx} showBlock />
+                  ))}
+                  {mempoolTxs && mempoolTxs.length === 0 ? (
+                    <div className="state">No unconfirmed transactions for this address.</div>
+                  ) : null}
+                  {!mempoolTxs ? <div className="state">Loading…</div> : null}
+                </>
               )}
             </section>
           </>

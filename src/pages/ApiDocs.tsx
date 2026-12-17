@@ -5,6 +5,8 @@ const GROUPS: { title: string; rows: [string, string, string][] }[] = [
     title: "Network and market",
     rows: [
       ["GET", "/api/network", "Tip block, mempool info, recommended fees, difficulty adjustment, BTC price"],
+      ["GET", "/api/tip", "Tip height and hash (drives the live refresh)"],
+      ["GET", "/api/fee-estimates", "Esplora fee estimator by confirmation target"],
       ["GET", "/api/price", "BTC price in USD, GBP, EUR and more (mempool.space)"],
       ["GET", "/api/mining", "Difficulty adjustment, 24h pool shares, hashrate estimate"],
     ],
@@ -15,6 +17,8 @@ const GROUPS: { title: string; rows: [string, string, string][] }[] = [
       ["GET", "/api/blocks", "10 newest blocks"],
       ["GET", "/api/blocks?start=<height>", "10 blocks ending at a height"],
       ["GET", "/api/block/<height|hash>", "Block header and summary"],
+      ["GET", "/api/block/<height|hash>/status", "in_best_chain and next_best (reorg check)"],
+      ["GET", "/api/block/<hash>/txid/<n>", "Txid at an index (0 = coinbase)"],
       ["GET", "/api/block/<hash>/txs?start=<n>", "25 transactions of a block, paginated"],
     ],
   },
@@ -23,7 +27,9 @@ const GROUPS: { title: string; rows: [string, string, string][] }[] = [
     rows: [
       ["GET", "/api/tx/<txid>", "Transaction with inputs, outputs, fee, status"],
       ["GET", "/api/tx/<txid>/status", "Confirmation status only"],
+      ["GET", "/api/tx/<txid>/outspends", "Spent status of each output"],
       ["GET", "/api/tx/<txid>/hex", "Raw serialized transaction"],
+      ["POST", "/api/tx/package {hexes}", "Broadcast a CPFP package (Bitcoin Core 28+)"],
       ["GET", "/api/recent", "Newest mempool transactions"],
       ["GET", "/api/mempool", "Mempool count, vsize, fees and fee histogram"],
       ["GET", "/api/mempool/fees", "Recommended fees"],
@@ -47,6 +53,7 @@ const GROUPS: { title: string; rows: [string, string, string][] }[] = [
       ["GET", "/api/address/<address>", "Chain and mempool stats for an address"],
       ["GET", "/api/address/<address>/txs?start=<last_seen_txid>", "Address transactions, paginated"],
       ["GET", "/api/address/<address>/utxo", "Unspent outputs"],
+      ["GET", "/api/address/prefix/<prefix>", "Address autocomplete by prefix"],
     ],
   },
   {

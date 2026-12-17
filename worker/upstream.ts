@@ -166,6 +166,23 @@ export async function broadcastRawTx(
   hex: string,
   network: Network = "mainnet",
 ): Promise<{ ok: true; txid: string } | { ok: false; status: number; detail: string }> {
+  return postTx("/tx", hex, network);
+}
+
+/** Broadcast a package (e.g. parent + CPFP child): JSON array of raw hex. */
+export async function broadcastPackage(
+  hexes: string[],
+  network: Network = "mainnet",
+): Promise<{ ok: true; txid: string } | { ok: false; status: number; detail: string }> {
+  return postTx("/txs/package", JSON.stringify(hexes), network, "application/json");
+}
+
+async function postTx(
+  path: string,
+  body: string,
+  network: Network,
+  contentType = "text/plain",
+): Promise<{ ok: true; txid: string } | { ok: false; status: number; detail: string }> {
   let last: { ok: false; status: number; detail: string } = {
     ok: false,
     status: 502,
@@ -173,10 +190,10 @@ export async function broadcastRawTx(
   };
   for (const base of NETWORKS[network].esplora) {
     try {
-      const res = await fetch(`${base}/tx`, {
+      const res = await fetch(`${base}${path}`, {
         method: "POST",
-        headers: { "user-agent": UA, "content-type": "text/plain" },
-        body: hex,
+        headers: { "user-agent": UA, "content-type": contentType },
+        body,
       });
       const text = (await res.text()).trim();
       if (res.ok) return { ok: true, txid: text };

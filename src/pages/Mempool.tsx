@@ -9,6 +9,7 @@ export function Mempool() {
   const { data: fees } = useApi<Fees>("/mempool/fees");
   const { data: projection } = useApi<MempoolBlock[]>("/mempool/projection");
   const { data: recent } = useApi<RecentTx[]>("/recent");
+  const { data: estimates } = useApi<Record<string, number>>("/fee-estimates");
 
   const feeCards: { label: string; value?: number; hint: string }[] = [
     { label: "Fastest", value: fees?.fastestFee, hint: "next block" },
@@ -96,6 +97,32 @@ export function Mempool() {
                 </tbody>
               </table>
             </div>
+          </Panel>
+        ) : null}
+
+        {estimates ? (
+          <Panel title="Node fee estimates" style={{ marginTop: 12 }} action={<span className="badge">Esplora estimator</span>}>
+            <div className="table-wrap">
+              <table className="data">
+                <thead>
+                  <tr>
+                    <th>Target</th>
+                    <th>Fee rate</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {[1, 2, 3, 6, 10, 20, 144, 504, 1008]
+                    .filter((t) => estimates[String(t)] !== undefined)
+                    .map((t) => (
+                      <tr key={t}>
+                        <td>{t === 1 ? "next block" : `${t} blocks`}</td>
+                        <td className="mono">{estimates[String(t)].toFixed(2)} sat/vB</td>
+                      </tr>
+                    ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="panel-pad fine">The confirmation target is blocks, not minutes: 144 ≈ one day, 1008 ≈ one week.</div>
           </Panel>
         ) : null}
       </StateView>

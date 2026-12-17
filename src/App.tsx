@@ -17,6 +17,7 @@ import { Pqsb } from "./pages/Pqsb";
 import { Boost, FeeCalculator, ToolsIndex, VerifyMessage } from "./pages/Tools";
 import { TxDetail } from "./pages/TxDetail";
 import { Txs } from "./pages/Txs";
+import { Watchlist } from "./pages/Watchlist";
 
 export function App() {
   const path = usePath();
@@ -66,6 +67,9 @@ export function App() {
         ) : (
           <ToolsIndex />
         );
+      break;
+    case "watchlist":
+      page = <Watchlist />;
       break;
     case "pqsb":
       page = segs[1] === "explainer" ? <Explainer /> : <Pqsb />;

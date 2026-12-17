@@ -1,8 +1,9 @@
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { api } from "../lib/api";
 import { fmtUsd } from "../lib/format";
 import { NETWORKS, setNetwork, useNetwork, type Network } from "../lib/network";
 import { Link, navigate, usePath } from "../lib/router";
+import { dismissReorg, useTip } from "../lib/tip";
 import type { Network as NetworkData, SearchResult } from "../lib/types";
 import { useApi } from "../lib/useApi";
 
@@ -21,10 +22,33 @@ const NAV = [
 export function Layout({ children }: { children: ReactNode }) {
   const path = usePath();
   const network = useNetwork();
-  const { data: net } = useApi<NetworkData>("/network");
+  const tip = useTip();
+  const { data: net } = useApi<NetworkData>("/network", tip.height ?? 0);
   const [q, setQ] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [suggestions, setSuggestions] = useState<string[]>([]);
+
+  useEffect(() => {
+    const query = q.trim();
+    if (!/^((bc1|tb1)[a-z0-9]{4,}|[123mn2][a-km-zA-HJ-NP-Z1-9]{4,})$/.test(query)) {
+      setSuggestions([]);
+      return;
+    }
+    let alive = true;
+    const timer = setTimeout(async () => {
+      try {
+        const rows = await api<string[]>(`/address/prefix/${encodeURIComponent(query)}`);
+        if (alive) setSuggestions(Array.isArray(rows) ? rows.slice(0, 8) : []);
+      } catch {
+        if (alive) setSuggestions([]);
+      }
+    }, 350);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [q]);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -133,6 +157,23 @@ export function Layout({ children }: { children: ReactNode }) {
                 )}
               </button>
               {msg ? <div className="search-msg">{msg}</div> : null}
+              {!msg && suggestions.length ? (
+                <div className="search-suggest">
+                  {suggestions.map((s) => (
+                    <button
+                      type="button"
+                      key={s}
+                      onClick={() => {
+                        navigate(`/address/${s}`);
+                        setQ("");
+                        setSuggestions([]);
+                      }}
+                    >
+                      {s}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
             </form>
             <div className="header-side">
               <span className="pill accent">
@@ -149,6 +190,15 @@ export function Layout({ children }: { children: ReactNode }) {
           </nav>
         </div>
       </header>
+
+      {tip.reorg ? (
+        <div className="reorg-banner">
+          <span>Chain reorganization detected: the previous tip is no longer in the best chain. Cached views may be stale.</span>
+          <button className="btn" onClick={dismissReorg}>
+            Dismiss
+          </button>
+        </div>
+      ) : null}
 
       <main className="main">{children}</main>
 
@@ -172,6 +222,7 @@ export function Layout({ children }: { children: ReactNode }) {
             <Link to="/mining">Mining</Link>
             <Link to="/lightning">Lightning</Link>
             <Link to="/tools">Tools</Link>
+            <Link to="/watchlist">Watchlist</Link>
           </div>
           <div>
             <h4>PQSB</h4>
