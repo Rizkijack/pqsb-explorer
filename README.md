@@ -4,7 +4,7 @@ A Bitcoin block explorer with a PQSB lens, deployed on Cloudflare Workers. Built
 Contextmaxxing Competition (SubQ Savant), using the PQSB research from Espresso Systems as the
 subject.
 
-Live: _(filled in after deploy)_
+Live: https://pqsb-explorer.0xjustshrimp.workers.dev
 
 ## What it does
 
