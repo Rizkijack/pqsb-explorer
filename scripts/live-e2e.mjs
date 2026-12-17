@@ -192,14 +192,17 @@ await step("mempool: stats, projection and histogram", async () => {
 // ── 8. Mining ──────────────────────────────────────────────────────────────
 await step("mining: pools show numbers and the difficulty chart renders", async () => {
   await go("/mining");
-  await page.waitForTimeout(2500);
+  await page.waitForFunction(
+    () => {
+      const svg = document.querySelector('svg[aria-label="Difficulty history"]');
+      return (svg?.querySelector("path")?.getAttribute("d")?.length ?? 0) > 1000;
+    },
+    undefined,
+    { timeout: 60000 },
+  );
+  await page.waitForSelector("table.data tbody tr", { timeout: 30000 });
   const cells = await page.locator("table.data tbody tr:first-child td").allTextContents();
-  const chart = await page.evaluate(() => {
-    const svg = document.querySelector('svg[aria-label="Difficulty history"]');
-    const path = svg?.querySelector("path");
-    return path?.getAttribute("d")?.length ?? 0;
-  });
-  return cells.length >= 5 && !cells.includes("—") && chart > 1000;
+  return cells.length >= 5 && !cells.includes("—");
 });
 
 // ── 9. Lightning ────────────────────────────────────────────────────────────
