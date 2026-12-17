@@ -1,5 +1,5 @@
 import type { Env, EsploraBlock, EsploraTx } from "./types";
-import { esplora, stats, json, upstreamJson, upstreamText, broadcastRawTx, HttpError } from "./upstream";
+import { esplora, stats, json, upstreamJson, upstreamText, broadcastRawTx, HttpError, parseNetwork, type Network } from "./upstream";
 import { classifyQuery } from "./search";
 import {
   detectPqsb,
@@ -43,6 +43,9 @@ async function handleApi(env: Env, url: URL, request: Request): Promise<Response
   const parts = url.pathname.replace(/^\/api\/?/, "").split("/").filter(Boolean);
   const seg = (i: number): string => parts[i] ?? "";
   const param = (name: string): string => url.searchParams.get(name) ?? "";
+  const net = parseNetwork(url.searchParams.get("network"));
+  const p = (path: string, ttl: number): Promise<Response> => passthrough(path, ttl, net);
+  const ps = (path: string, ttl: number): Promise<Response> => passthroughStats(path, ttl, net);
 
   if (parts.length === 0) {
     return json({
@@ -83,21 +86,21 @@ async function handleApi(env: Env, url: URL, request: Request): Promise<Response
 
   switch (parts[0]) {
     case "network":
-      return network();
+      return network(net);
     case "price":
-      return passthroughStats("/prices", 120);
+      return ps("/prices", 120);
     case "blocks": {
       const start = param("start");
-      return passthrough(`/blocks${start ? `/${start}` : ""}`, 30);
+      return p(`/blocks${start ? `/${start}` : ""}`, 30);
     }
     case "block": {
       if (!seg(1)) break;
-      const hash = await resolveBlock(seg(1));
+      const hash = await resolveBlock(seg(1), net);
       if (seg(2) === "txs") {
         const start = param("start");
-        return passthrough(`/block/${hash}/txs${start ? `/${start}` : ""}`, 60);
+        return p(`/block/${hash}/txs${start ? `/${start}` : ""}`, 60);
       }
-      return passthrough(`/block/${hash}`, 30);
+      return p(`/block/${hash}`, 30);
     }
     case "tx": {
       const txid = seg(1);
@@ -109,53 +112,55 @@ async function handleApi(env: Env, url: URL, request: Request): Promise<Response
         if (!/^[0-9a-fA-F]{40,4000000}$/.test(hex) || hex.length % 2 !== 0) {
           return json({ error: "Bad Request", detail: "hex must be an even-length hex string of a raw transaction" }, 400);
         }
-        const result = await broadcastRawTx(hex);
+        const result = await broadcastRawTx(hex, net);
         if (result.ok) return json({ txid: result.txid });
         return json({ error: "Broadcast Failed", detail: result.detail }, result.status === 400 ? 400 : 502);
       }
-      if (seg(2) === "status") return passthrough(`/tx/${txid}/status`, 30);
-      if (seg(2) === "hex") return passthrough(`/tx/${txid}/hex`, 3600);
-      return passthrough(`/tx/${txid}`, 30);
+      if (seg(2) === "status") return p(`/tx/${txid}/status`, 30);
+      if (seg(2) === "hex") return p(`/tx/${txid}/hex`, 3600);
+      return p(`/tx/${txid}`, 30);
     }
     case "recent":
-      return passthrough("/mempool/recent", 15);
+      return p("/mempool/recent", 15);
     case "mempool": {
-      if (seg(1) === "fees") return passthroughStats("/fees/recommended", 60);
-      if (seg(1) === "projection") return passthroughStats("/fees/mempool-blocks", 60);
-      return passthrough("/mempool", 15);
+      if (seg(1) === "fees") return ps("/fees/recommended", 60);
+      if (seg(1) === "projection") return ps("/fees/mempool-blocks", 60);
+      return p("/mempool", 15);
     }
     case "address": {
       const addr = seg(1);
       if (!addr) break;
       if (seg(2) === "txs") {
         const start = param("start");
-        return passthrough(`/address/${addr}/txs${start ? `/${start}` : ""}`, 60);
+        return p(`/address/${addr}/txs${start ? `/${start}` : ""}`, 60);
       }
-      if (seg(2) === "utxo") return passthrough(`/address/${addr}/utxo`, 60);
-      if (seg(2) === "mempool") return passthrough(`/address/${addr}/txs/mempool`, 30);
-      return passthrough(`/address/${addr}`, 60);
+      if (seg(2) === "utxo") return p(`/address/${addr}/utxo`, 60);
+      if (seg(2) === "mempool") return p(`/address/${addr}/txs/mempool`, 30);
+      return p(`/address/${addr}`, 60);
     }
     case "mining":
-      return mining();
+      if (seg(1) === "history") return ps("/mining/hashrate/all", 3600);
+      return mining(net);
     case "search":
-      return search(param("q"));
+      return search(param("q"), net);
     case "lightning": {
+      if (net !== "mainnet") return json({ error: "Not Found", detail: "Lightning data is mainnet only" }, 404);
       const sub = seg(1);
-      if (sub === "stats") return passthroughStats("/lightning/statistics/latest", 300);
+      if (sub === "stats") return ps("/lightning/statistics/latest", 300);
       if (sub === "rankings") {
         const kind = seg(2);
         if (kind !== "connectivity" && kind !== "liquidity") {
           return json({ error: "Not Found", detail: "rankings: connectivity | liquidity" }, 404);
         }
-        return passthroughStats(`/lightning/nodes/rankings/${kind}`, 300);
+        return ps(`/lightning/nodes/rankings/${kind}`, 300);
       }
       if (sub === "search") {
-        return passthroughStats(`/lightning/search?searchText=${encodeURIComponent(param("q"))}`, 60);
+        return ps(`/lightning/search?searchText=${encodeURIComponent(param("q"))}`, 60);
       }
       if (sub === "node") {
         const pk = seg(2);
         if (!pk) break;
-        return passthroughStats(`/lightning/nodes/${pk}`, 120);
+        return ps(`/lightning/nodes/${pk}`, 120);
       }
       break;
     }
@@ -173,28 +178,28 @@ async function handleApi(env: Env, url: URL, request: Request): Promise<Response
       return json({ txid, ...cached, cached: true });
     }
     case "pqsb":
-      return pqsbRoutes(env, parts.slice(1), url);
+      return pqsbRoutes(env, parts.slice(1), url, net);
     default:
       break;
   }
   return json({ error: "Unknown endpoint", path: url.pathname }, 404);
 }
 
-async function resolveBlock(id: string): Promise<string> {
-  if (/^\d+$/.test(id)) return upstreamText(await esplora(`/block-height/${id}`, 3600));
+async function resolveBlock(id: string, net: Network): Promise<string> {
+  if (/^\d+$/.test(id)) return upstreamText(await esplora(`/block-height/${id}`, 3600, net));
   return id;
 }
 
-async function passthrough(path: string, ttl: number): Promise<Response> {
-  const res = await esplora(path, ttl);
+async function passthrough(path: string, ttl: number, net: Network): Promise<Response> {
+  const res = await esplora(path, ttl, net);
   if (res.ok) return withCors(res);
   const text = await res.text();
   const status = res.status === 400 ? 404 : res.status;
   return json({ error: status === 404 ? "Not Found" : "Upstream Error", detail: text.slice(0, 300) }, status);
 }
 
-async function passthroughStats(path: string, ttl: number): Promise<Response> {
-  const res = await stats(path, ttl);
+async function passthroughStats(path: string, ttl: number, net: Network): Promise<Response> {
+  const res = await stats(path, ttl, net);
   if (res.ok) return withCors(res);
   const text = await res.text();
   return json({ error: "Upstream Error", detail: text.slice(0, 300) }, res.status >= 400 ? res.status : 502);
@@ -230,13 +235,13 @@ interface FeesRecommended {
   minimumFee: number;
 }
 
-async function network(): Promise<Response> {
+async function network(net: Network): Promise<Response> {
   const [blocksRes, mempoolRes, feesRes, diffRes, priceRes] = await Promise.all([
-    esplora("/blocks", 20),
-    esplora("/mempool", 20),
-    stats("/fees/recommended", 60),
-    stats("/difficulty-adjustment", 300),
-    stats("/prices", 300),
+    esplora("/blocks", 20, net),
+    esplora("/mempool", 20, net),
+    stats("/fees/recommended", 60, net),
+    stats("/difficulty-adjustment", 300, net),
+    stats("/prices", 300, net),
   ]);
   const [blocks, mempool, fees, difficulty, price] = await Promise.all([
     maybeJson<EsploraBlock[]>(blocksRes),
@@ -254,11 +259,11 @@ async function network(): Promise<Response> {
   });
 }
 
-async function mining(): Promise<Response> {
+async function mining(net: Network): Promise<Response> {
   const [diffRes, poolsRes, hashRes] = await Promise.all([
-    stats("/difficulty-adjustment", 300),
-    stats("/mining/pools/24h", 600),
-    stats("/mining/hashrate/3d", 300),
+    stats("/difficulty-adjustment", 300, net),
+    stats("/mining/pools/24h", 600, net),
+    stats("/mining/hashrate/3d", 300, net),
   ]);
   const [difficulty, pools, hashrate] = await Promise.all([
     maybeJson<Record<string, number>>(diffRes),
@@ -268,11 +273,11 @@ async function mining(): Promise<Response> {
   return json({ difficulty, pools, hashrate });
 }
 
-async function search(q: string): Promise<Response> {
+async function search(q: string, net: Network): Promise<Response> {
   const classified = classifyQuery(q);
   if (!q.trim()) return json({ type: "none", query: q });
   if (classified.kind === "block-height") {
-    const res = await esplora(`/block-height/${classified.value}`, 3600);
+    const res = await esplora(`/block-height/${classified.value}`, 3600, net);
     if (res.ok) {
       const hash = await res.text();
       return json({ type: "block", id: hash.trim(), height: Number(classified.value) });
@@ -280,37 +285,40 @@ async function search(q: string): Promise<Response> {
     return json({ type: "none", query: q });
   }
   if (classified.kind === "hex") {
-    const block = await esplora(`/block/${classified.value}`, 3600);
+    const block = await esplora(`/block/${classified.value}`, 3600, net);
     if (block.ok) return json({ type: "block", id: classified.value });
-    const tx = await esplora(`/tx/${classified.value}`, 30);
+    const tx = await esplora(`/tx/${classified.value}`, 30, net);
     if (tx.ok) return json({ type: "tx", id: classified.value });
     return json({ type: "none", query: q });
   }
   if (classified.kind === "address") {
-    const res = await esplora(`/address/${classified.value}`, 60);
+    const res = await esplora(`/address/${classified.value}`, 60, net);
     if (res.ok) return json({ type: "address", id: classified.value });
     return json({ type: "none", query: q });
   }
   return json({ type: "none", query: q });
 }
 
-async function pqsbRoutes(env: Env, rest: string[], url: URL): Promise<Response> {
+async function pqsbRoutes(env: Env, rest: string[], url: URL, net: Network): Promise<Response> {
   const sub = rest[0] ?? "";
-  if (sub === "known") return json({ items: await listKnown(env) });
+  if (sub === "known") return json({ items: await listKnown(env), network: net });
   if (sub === "stats") return json(await pqsbStats(env));
   if (sub === "tx") {
     const txid = rest[1];
     if (!txid) return json({ error: "txid required" }, 400);
-    const known = await getKnown(env, txid);
-    const tx = await upstreamJson<EsploraTx>(await esplora(`/tx/${txid}`, 30));
-    return json({ txid, known, detection: detectPqsb(tx) });
+    const known = net === "mainnet" ? await getKnown(env, txid) : null;
+    const tx = await upstreamJson<EsploraTx>(await esplora(`/tx/${txid}`, 30, net));
+    return json({ txid, known, detection: detectPqsb(tx), network: net });
   }
   if (sub === "scan") {
+    if (net !== "mainnet") {
+      return json({ error: "Bad Request", detail: "The PQSB registry scan is mainnet only in this build." }, 400);
+    }
     const hash = url.searchParams.get("block") ?? "";
     const start = Math.max(0, Number(url.searchParams.get("start") ?? "0") || 0);
     if (!hash) return json({ error: "block=<hash> required" }, 400);
-    const info = await upstreamJson<EsploraBlock>(await esplora(`/block/${hash}`, 60));
-    const txs = await upstreamJson<EsploraTx[]>(await esplora(`/block/${hash}/txs/${start}`, 300));
+    const info = await upstreamJson<EsploraBlock>(await esplora(`/block/${hash}`, 60, net));
+    const txs = await upstreamJson<EsploraTx[]>(await esplora(`/block/${hash}/txs/${start}`, 300, net));
     const hits: unknown[] = [];
     for (const tx of txs) {
       const hit = detectPqsb(tx);

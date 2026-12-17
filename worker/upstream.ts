@@ -1,11 +1,34 @@
-const ESPLORA_BASES = ["https://mempool.space/api", "https://blockstream.info/api"];
-const STATS_BASE = "https://mempool.space/api/v1";
+export type Network = "mainnet" | "testnet" | "testnet4" | "signet";
+
+const NETWORKS: Record<Network, { esplora: string[]; stats: string }> = {
+  mainnet: {
+    esplora: ["https://mempool.space/api", "https://blockstream.info/api"],
+    stats: "https://mempool.space/api/v1",
+  },
+  testnet: {
+    esplora: ["https://mempool.space/testnet/api", "https://blockstream.info/testnet/api"],
+    stats: "https://mempool.space/testnet/api/v1",
+  },
+  testnet4: {
+    esplora: ["https://mempool.space/testnet4/api"],
+    stats: "https://mempool.space/testnet4/api/v1",
+  },
+  signet: {
+    esplora: ["https://mempool.space/signet/api"],
+    stats: "https://mempool.space/signet/api/v1",
+  },
+};
+
+export function parseNetwork(raw: string | null | undefined): Network {
+  return raw === "testnet" || raw === "testnet4" || raw === "signet" ? raw : "mainnet";
+}
 
 const UA = "pqsb-explorer/0.1 (Bitcoin explorer with a PQSB lens)";
 
 interface CacheOptions {
   ttl: number;
   stats?: boolean;
+  network?: Network;
 }
 
 /**
@@ -14,8 +37,9 @@ interface CacheOptions {
  *  - fallback across Esplora providers, then a stale cache copy.
  */
 export async function cachedUpstream(path: string, opts: CacheOptions): Promise<Response> {
+  const network = opts.network ?? "mainnet";
   const cache = caches.default;
-  const key = new Request(`https://pqsb-cache.internal/${opts.stats ? "v1" : "esplora"}${path}`);
+  const key = new Request(`https://pqsb-cache.internal/${network}/${opts.stats ? "v1" : "esplora"}${path}`);
   const cached = await cache.match(key);
   const now = Date.now();
 
@@ -25,7 +49,7 @@ export async function cachedUpstream(path: string, opts: CacheOptions): Promise<
   }
 
   try {
-    const bases = opts.stats ? [STATS_BASE] : ESPLORA_BASES;
+    const bases = opts.stats ? [NETWORKS[network].stats] : NETWORKS[network].esplora;
     const res = await fetchFromBases(path, bases);
     const text = await res.text();
     const headers = new Headers({
@@ -51,7 +75,7 @@ async function fetchFromBases(path: string, bases: string[]): Promise<Response> 
     try {
       const res = await fetch(base + path, {
         headers: { "user-agent": UA, accept: "application/json,text/plain,*/*" },
-        signal: AbortSignal.timeout(15000),
+        signal: AbortSignal.timeout(25000),
       });
       // 4xx is authoritative (bad address, unknown txid): don't try the next base.
       if (res.ok || (res.status >= 400 && res.status < 500)) return res;
@@ -77,13 +101,13 @@ export function json(data: unknown, status = 200): Response {
 }
 
 /** Esplora (mempool.space, fallback blockstream.info). */
-export function esplora(path: string, ttl = 30): Promise<Response> {
-  return cachedUpstream(path, { ttl });
+export function esplora(path: string, ttl = 30, network: Network = "mainnet"): Promise<Response> {
+  return cachedUpstream(path, { ttl, network });
 }
 
 /** mempool.space v1 stats endpoints (no fallback provider). */
-export function stats(path: string, ttl = 120): Promise<Response> {
-  return cachedUpstream(path, { ttl, stats: true });
+export function stats(path: string, ttl = 120, network: Network = "mainnet"): Promise<Response> {
+  return cachedUpstream(path, { ttl, stats: true, network });
 }
 
 /** Read an upstream response as JSON, or throw an HttpError carrying the upstream status. */
@@ -111,13 +135,14 @@ export async function upstreamText(res: Response): Promise<string> {
 /** Broadcast a raw transaction through the first Esplora provider that accepts it. */
 export async function broadcastRawTx(
   hex: string,
+  network: Network = "mainnet",
 ): Promise<{ ok: true; txid: string } | { ok: false; status: number; detail: string }> {
   let last: { ok: false; status: number; detail: string } = {
     ok: false,
     status: 502,
     detail: "no upstream reachable",
   };
-  for (const base of ESPLORA_BASES) {
+  for (const base of NETWORKS[network].esplora) {
     try {
       const res = await fetch(`${base}/tx`, {
         method: "POST",

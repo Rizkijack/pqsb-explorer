@@ -1,5 +1,6 @@
 import { Badge, Panel, StateView } from "../components/ui";
 import { fmtNum, shortHash } from "../lib/format";
+import { useNetwork } from "../lib/network";
 import { LEGACY_LEVELS, LEVEL_CAVEATS, SEGWIT_LEVELS } from "../lib/pqsbData";
 import { Link } from "../lib/router";
 import type { PqsbRow } from "../lib/types";
@@ -8,6 +9,7 @@ import { useApi } from "../lib/useApi";
 export function Pqsb() {
   const { data: known } = useApi<{ items: PqsbRow[] }>("/pqsb/known");
   const { data: stats } = useApi<{ total: number; verified: number; candidates: number }>("/pqsb/stats");
+  const network = useNetwork();
 
   return (
     <>
@@ -22,6 +24,13 @@ export function Pqsb() {
           </p>
         </div>
       </div>
+
+      {network !== "mainnet" ? (
+        <div className="notice blue" style={{ margin: "0 0 12px" }}>
+          You are browsing {network}. The PQSB registry and its verified spends are Bitcoin mainnet data; block and
+          transaction pages on this network still work normally.
+        </div>
+      ) : null}
 
       <Panel title="What PQSB is">
         <div className="prose" style={{ padding: 16 }}>

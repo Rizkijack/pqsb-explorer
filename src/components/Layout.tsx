@@ -1,8 +1,9 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import { api } from "../lib/api";
 import { fmtUsd } from "../lib/format";
+import { NETWORKS, setNetwork, useNetwork, type Network } from "../lib/network";
 import { Link, navigate, usePath } from "../lib/router";
-import type { Network, SearchResult } from "../lib/types";
+import type { Network as NetworkData, SearchResult } from "../lib/types";
 import { useApi } from "../lib/useApi";
 
 const NAV = [
@@ -12,14 +13,15 @@ const NAV = [
   { href: "/mempool", label: "Mempool" },
   { href: "/mining", label: "Mining" },
   { href: "/lightning", label: "Lightning" },
-  { href: "/tools/broadcast", label: "Broadcast" },
+  { href: "/tools", label: "Tools" },
   { href: "/pqsb", label: "PQSB" },
   { href: "/api-docs", label: "API" },
 ];
 
 export function Layout({ children }: { children: ReactNode }) {
   const path = usePath();
-  const { data: net } = useApi<Network>("/network");
+  const network = useNetwork();
+  const { data: net } = useApi<NetworkData>("/network");
   const [q, setQ] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -50,11 +52,23 @@ export function Layout({ children }: { children: ReactNode }) {
     <div className="shell">
       <div className="topstrip">
         <div className="topstrip-inner">
+          <label className="chip" style={{ gap: 6 }}>
+            <span className="dot" />
+            <select
+              className="net-select"
+              value={network}
+              onChange={(e) => setNetwork(e.target.value as Network)}
+              aria-label="Bitcoin network"
+            >
+              {NETWORKS.map((n) => (
+                <option key={n.id} value={n.id}>
+                  {n.label}
+                </option>
+              ))}
+            </select>
+          </label>
           <span className="chip">
-            <span className="dot" /> Bitcoin mainnet
-          </span>
-          <span className="chip">
-            BTC <strong>{net?.price ? fmtUsd(net.price.USD) : "…"}</strong>
+            BTC <strong>{net?.price && net.price.USD > 0 ? fmtUsd(net.price.USD) : "—"}</strong>
           </span>
           <span className="chip">
             Fast fee <strong>{net?.fees ? `${net.fees.fastestFee} sat/vB` : "…"}</strong>
@@ -133,7 +147,7 @@ export function Layout({ children }: { children: ReactNode }) {
             <Link to="/mempool">Mempool</Link>
             <Link to="/mining">Mining</Link>
             <Link to="/lightning">Lightning</Link>
-            <Link to="/tools/broadcast">Broadcast</Link>
+            <Link to="/tools">Tools</Link>
           </div>
           <div>
             <h4>PQSB</h4>

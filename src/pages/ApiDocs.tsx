@@ -72,6 +72,8 @@ export function ApiDocs() {
           <p>
             JSON over HTTPS from the same origin, no key required. Upstream data comes from public Esplora providers
             (mempool.space, fallback blockstream.info) and is edge-cached, so heavy use may hit provider rate limits.
+            Every endpoint accepts <span className="mono">?network=mainnet|testnet|testnet4|signet</span> (default
+            mainnet); the PQSB registry and Lightning data are mainnet only.
           </p>
         </div>
       </div>

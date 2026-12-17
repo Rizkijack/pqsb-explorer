@@ -118,6 +118,8 @@ The worker name is `pqsb-explorer`; the first deploy creates `pqsb-explorer.<acc
 ## Notes and limits
 
 - Upstream providers are public and rate limited; responses are edge-cached (15-3600 s by route).
+- Network switch: mainnet, testnet3, testnet4 and signet via `?network=` on every API call (the UI keeps the
+  choice in localStorage). The PQSB registry and the Lightning explorer stay on mainnet.
 - The chain scan is budgeted for the Workers free tier (50 subrequests per invocation): one
   25-transaction block page and the mempool tip per run.
 - PQSB levels are in-flight, per-try classical forgery bounds in the random-oracle model. See the

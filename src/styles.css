@@ -109,6 +109,21 @@ code,
   font-weight: 600;
 }
 
+.net-select {
+  background: var(--bg-deep);
+  color: var(--text-dim);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 2px 6px;
+  font: inherit;
+  font-size: 12px;
+  outline: none;
+}
+
+.net-select:focus {
+  border-color: var(--accent);
+}
+
 /* ---------- header ---------- */
 .header {
   border-bottom: 1px solid var(--border-soft);

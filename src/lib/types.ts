@@ -257,12 +257,12 @@ export interface MiningPools {
     poolId: number;
     name: string;
     link?: string;
-    blocks: number;
+    blockCount: number;
     rank: number;
-    share: number;
-    sharePercent: number;
-    slug: string;
     emptyBlocks: number;
+    slug: string;
+    avgMatchRate?: number;
+    avgFeeDelta?: string;
   }[];
   blockCount: number;
   lastEstimatedHashrate?: number;
@@ -272,7 +272,14 @@ export interface MiningHashrate {
   currentHashrate: number;
   currentDifficulty: number;
   hashrates: { timestamp: number; avgHashrate: number }[];
-  difficulty: { timestamp: number; difficulty: number; height: number }[];
+  difficulty: { time: number; height: number; difficulty: number; adjustment: number }[];
+}
+
+export interface MiningHistory {
+  hashrates: { timestamp: number; avgHashrate: number }[];
+  difficulty: { time: number; height: number; difficulty: number; adjustment: number }[];
+  currentHashrate: number;
+  currentDifficulty: number;
 }
 
 export interface MiningData {

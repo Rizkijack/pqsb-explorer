@@ -12,6 +12,11 @@ const routes = [
   ["mining", "/mining"],
   ["lightning", "/lightning"],
   ["broadcast", "/tools/broadcast"],
+  ["txs", "/txs"],
+  ["tools", "/tools"],
+  ["fee", "/tools/fee"],
+  ["verify", "/tools/verify"],
+  ["boost", "/tools/boost"],
   ["pqsb", "/pqsb"],
   ["api", "/api-docs"],
 ];

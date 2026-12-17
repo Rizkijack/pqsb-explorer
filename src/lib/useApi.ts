@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "./api";
+import { useNetwork } from "./network";
 
 export interface ApiState<T> {
   data: T | null;
@@ -10,6 +11,7 @@ export interface ApiState<T> {
 /** Small data-fetching hook: re-runs when the path changes, aborts on unmount. */
 export function useApi<T>(path: string | null): ApiState<T> {
   const [state, setState] = useState<ApiState<T>>({ data: null, error: null, loading: !!path });
+  const network = useNetwork();
 
   useEffect(() => {
     if (!path) {
@@ -33,7 +35,7 @@ export function useApi<T>(path: string | null): ApiState<T> {
       alive = false;
       controller.abort();
     };
-  }, [path]);
+  }, [path, network]);
 
   return state;
 }

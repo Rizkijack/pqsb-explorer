@@ -11,10 +11,12 @@ describe("classifyQuery", () => {
     expect(classifyQuery(q)).toEqual({ kind: "hex", value: q.toLowerCase() });
   });
 
-  it("recognises bech32 and base58 addresses", () => {
+  it("recognises bech32 and base58 addresses, mainnet and testnet", () => {
     expect(classifyQuery("bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq").kind).toBe("address");
+    expect(classifyQuery("tb1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh").kind).toBe("address");
     expect(classifyQuery("1BoatSLRHtKNngkdXEeobR76b53LETtpyT").kind).toBe("address");
     expect(classifyQuery("3J98t1WpEZ73CNmQviecrnyiWrnqRhWNLy").kind).toBe("address");
+    expect(classifyQuery("mipcBbFg9gMiCh81Kj8tqqdgoZub1ZJRfn").kind).toBe("address");
   });
 
   it("rejects everything else", () => {

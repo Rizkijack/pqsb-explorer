@@ -12,6 +12,7 @@ import { Mempool } from "./pages/Mempool";
 import { Mining } from "./pages/Mining";
 import { NotFound } from "./pages/NotFound";
 import { Pqsb } from "./pages/Pqsb";
+import { Boost, FeeCalculator, ToolsIndex, VerifyMessage } from "./pages/Tools";
 import { TxDetail } from "./pages/TxDetail";
 import { Txs } from "./pages/Txs";
 
@@ -50,7 +51,18 @@ export function App() {
       page = segs[1] === "node" && segs[2] ? <LightningNode key={segs[2]} pubkey={segs[2]} /> : <Lightning />;
       break;
     case "tools":
-      page = segs[1] === "broadcast" ? <Broadcast /> : <NotFound path={path} />;
+      page =
+        segs[1] === "broadcast" ? (
+          <Broadcast />
+        ) : segs[1] === "fee" ? (
+          <FeeCalculator />
+        ) : segs[1] === "verify" ? (
+          <VerifyMessage />
+        ) : segs[1] === "boost" ? (
+          <Boost />
+        ) : (
+          <ToolsIndex />
+        );
       break;
     case "pqsb":
       page = <Pqsb />;

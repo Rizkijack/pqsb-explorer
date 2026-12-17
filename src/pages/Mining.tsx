@@ -1,10 +1,11 @@
 import { Panel, StateView } from "../components/ui";
 import { fmtHashrate, fmtNum, fmtPercent } from "../lib/format";
-import type { MiningData } from "../lib/types";
+import type { MiningData, MiningHistory } from "../lib/types";
 import { useApi } from "../lib/useApi";
 
 export function Mining() {
   const { data, loading, error } = useApi<MiningData>("/mining");
+  const { data: history } = useApi<MiningHistory>("/mining/history");
   const diff = data?.difficulty;
   const pools = data?.pools?.pools ?? [];
   const hashrate = data?.hashrate?.currentHashrate;
@@ -64,29 +65,102 @@ export function Mining() {
                 </tr>
               </thead>
               <tbody>
-                {pools.map((p) => (
-                  <tr key={p.poolId}>
-                    <td>{p.rank}</td>
-                    <td>{p.name}</td>
-                    <td>{fmtNum(p.blocks)}</td>
-                    <td style={{ minWidth: 150 }}>
-                      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                        <div className="progress" style={{ flex: 1, margin: 0, height: 6 }}>
-                          <div style={{ width: `${Math.min(100, p.sharePercent)}%` }} />
+                {pools.map((pool) => {
+                  const total = data?.pools?.blockCount ?? 0;
+                  const share = total ? (pool.blockCount / total) * 100 : 0;
+                  return (
+                    <tr key={pool.poolId}>
+                      <td>{pool.rank}</td>
+                      <td>{pool.name}</td>
+                      <td>{fmtNum(pool.blockCount)}</td>
+                      <td style={{ minWidth: 150 }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                          <div className="progress" style={{ flex: 1, margin: 0, height: 6 }}>
+                            <div style={{ width: `${Math.min(100, share)}%` }} />
+                          </div>
+                          <span style={{ minWidth: 44, textAlign: "right" }}>{fmtPercent(share, 1)}</span>
                         </div>
-                        <span style={{ minWidth: 44, textAlign: "right" }}>{fmtPercent(p.sharePercent, 1)}</span>
-                      </div>
-                    </td>
-                    <td>{fmtNum(p.emptyBlocks)}</td>
-                  </tr>
-                ))}
+                      </td>
+                      <td>{fmtNum(pool.emptyBlocks)}</td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
             {pools.length === 0 ? <div className="state">No pool data.</div> : null}
           </div>
         </Panel>
+
+        <div style={{ height: 12 }} />
+
+        <Panel
+          title="Difficulty history, full chain"
+          action={history ? <span className="badge">{fmtNum(history.difficulty.length)} epochs</span> : null}
+        >
+          <div style={{ padding: 16 }}>
+            <BigChart
+              points={(history?.difficulty ?? []).map((d) => ({ x: d.time, y: d.difficulty }))}
+              color="var(--accent)"
+              formatY={fmtNum}
+            />
+            <div className="sub" style={{ marginTop: 6 }}>
+              Every difficulty adjustment since block 0 (mempool.space). The flat start is the early era; the curve is
+              the exponential growth of the network.
+            </div>
+          </div>
+        </Panel>
       </StateView>
     </>
+  );
+}
+
+function BigChart({
+  points,
+  color,
+  formatY,
+}: {
+  points: { x: number; y: number }[];
+  color: string;
+  formatY: (n: number) => string;
+}) {
+  if (points.length < 2) return <div className="state">No history yet.</div>;
+  const w = 960;
+  const h = 240;
+  const padL = 8;
+  const padR = 64;
+  const padT = 12;
+  const padB = 26;
+  const xs = points.map((p) => p.x);
+  const ys = points.map((p) => p.y);
+  const xMin = Math.min(...xs);
+  const xMax = Math.max(...xs);
+  const yMin = Math.min(...ys);
+  const yMax = Math.max(...ys);
+  const sx = (x: number) => padL + ((x - xMin) / (xMax - xMin || 1)) * (w - padL - padR);
+  const sy = (y: number) => h - padB - ((y - yMin) / (yMax - yMin || 1)) * (h - padT - padB);
+  const line = points.map((p, i) => `${i ? "L" : "M"}${sx(p.x).toFixed(1)},${sy(p.y).toFixed(1)}`).join(" ");
+  const area = `${line} L${sx(xMax).toFixed(1)},${(h - padB).toFixed(1)} L${sx(xMin).toFixed(1)},${(h - padB).toFixed(1)} Z`;
+  const yTicks = [0, 0.25, 0.5, 0.75, 1].map((f) => yMin + f * (yMax - yMin));
+  const xTicks = [0, 0.5, 1].map((f) => xMin + f * (xMax - xMin));
+  const date = (t: number) => new Date(t * 1000).toISOString().slice(0, 10);
+  return (
+    <svg viewBox={`0 0 ${w} ${h}`} width="100%" height={h} role="img" aria-label="Difficulty history">
+      {yTicks.map((t) => (
+        <g key={t}>
+          <line x1={padL} x2={w - padR} y1={sy(t)} y2={sy(t)} stroke="var(--border-soft)" strokeWidth="1" />
+          <text x={w - padR + 6} y={sy(t) + 3} fill="var(--muted)" fontSize="10">
+            {formatY(t)}
+          </text>
+        </g>
+      ))}
+      {xTicks.map((t) => (
+        <text key={t} x={sx(t)} y={h - 8} fill="var(--muted)" fontSize="10" textAnchor={t === xMin ? "start" : t === xMax ? "end" : "middle"}>
+          {date(t)}
+        </text>
+      ))}
+      <path d={area} fill={color} opacity="0.08" />
+      <path d={line} fill="none" stroke={color} strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
+    </svg>
   );
 }
 

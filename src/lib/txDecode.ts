@@ -245,8 +245,8 @@ function opReturnData(s: Uint8Array): string {
 
 async function addressOf(script: Uint8Array, type: string): Promise<string | undefined> {
   try {
-    if (type === "p2pkh") return await base58check(0x00, script.subarray(3, 23));
-    if (type === "p2sh") return await base58check(0x05, script.subarray(2, 22));
+    if (type === "p2pkh") return await base58checkEncode(0x00, script.subarray(3, 23));
+    if (type === "p2sh") return await base58checkEncode(0x05, script.subarray(2, 22));
     if (type === "p2wpkh" || type === "p2wsh") return bech32Encode("bc", [0, ...convertBits(script.subarray(2), 8, 5)]);
     if (type === "p2tr") return bech32mEncode("bc", [1, ...convertBits(script.subarray(2), 8, 5)]);
     if (type.startsWith("witness_v")) {
@@ -260,7 +260,7 @@ async function addressOf(script: Uint8Array, type: string): Promise<string | und
   return undefined;
 }
 
-async function base58check(prefix: number, payload: Uint8Array): Promise<string> {
+export async function base58checkEncode(prefix: number, payload: Uint8Array): Promise<string> {
   const data = concat(new Uint8Array([prefix]), payload);
   const full = concat(data, (await sha256d(data)).subarray(0, 4));
   let zeros = 0;
@@ -309,7 +309,7 @@ export function bech32mEncode(hrp: string, data: number[]): string {
   return encodeWith(hrp, data, 0x2bc830a3);
 }
 
-function convertBits(data: Uint8Array, from: number, to: number): number[] {
+export function convertBits(data: Uint8Array, from: number, to: number): number[] {
   let acc = 0;
   let bits = 0;
   const out: number[] = [];
