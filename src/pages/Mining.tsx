@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Panel, StateView } from "../components/ui";
+import { CountUp } from "../components/CountUp";
 import { fmtHashrate, fmtNum, fmtPercent } from "../lib/format";
 import type { MiningData, MiningHistory } from "../lib/types";
 import { useApi } from "../lib/useApi";
@@ -12,6 +13,12 @@ export function Mining() {
   const hashrate = data?.hashrate?.currentHashrate;
   const hashrateHistory = (data?.hashrate?.hashrates ?? []).map((h) => h.avgHashrate);
   const difficultyHistory = (data?.hashrate?.difficulty ?? []).map((d) => d.difficulty);
+  const [range, setRange] = useState<"all" | "1y" | "90d">("all");
+
+  const diffPoints = (history?.difficulty ?? []).map((d) => ({ x: d.time, y: d.difficulty }));
+  const maxX = diffPoints.length ? diffPoints[diffPoints.length - 1].x : 0;
+  const windowSec = range === "1y" ? 365 * 86400 : range === "90d" ? 90 * 86400 : Infinity;
+  const shownPoints = windowSec === Infinity ? diffPoints : diffPoints.filter((p) => p.x >= maxX - windowSec);
 
   return (
     <>
@@ -26,7 +33,9 @@ export function Mining() {
         <div className="grid-3" style={{ marginBottom: 12 }}>
           <div className="kpi">
             <label>Difficulty</label>
-            <div className="value">{fmtNum(data?.hashrate?.currentDifficulty)}</div>
+            <div className="value">
+              <CountUp value={data?.hashrate?.currentDifficulty ?? 0} format={(n) => fmtNum(Math.round(n))} />
+            </div>
             <div className="sub">
               {diff ? `adjustment ${fmtPercent(diff.difficultyChange)} in ${fmtNum(diff.remainingBlocks)} blocks` : " "}
             </div>
@@ -42,7 +51,9 @@ export function Mining() {
           </div>
           <div className="kpi">
             <label>Network hashrate (estimate)</label>
-            <div className="value">{fmtHashrate(hashrate)}</div>
+            <div className="value">
+              <CountUp value={hashrate ?? 0} format={(n) => fmtHashrate(n)} />
+            </div>
             <div className="sub">mempool.space estimate from difficulty and block times</div>
             <Sparkline values={hashrateHistory} label="hashrate samples, 3 days" />
           </div>
@@ -96,17 +107,27 @@ export function Mining() {
 
         <Panel
           title="Difficulty history, full chain"
-          action={history ? <span className="badge">{fmtNum(history.difficulty.length)} epochs</span> : null}
+          action={
+            <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+              <span className="badge">{fmtNum(shownPoints.length)} epochs</span>
+              {(["all", "1y", "90d"] as const).map((r) => (
+                <button
+                  key={r}
+                  className={`btn${range === r ? " primary" : ""}`}
+                  style={{ height: 24, padding: "0 8px", fontSize: 11 }}
+                  onClick={() => setRange(r)}
+                >
+                  {r}
+                </button>
+              ))}
+            </div>
+          }
         >
           <div style={{ padding: 16 }}>
-            <BigChart
-              points={(history?.difficulty ?? []).map((d) => ({ x: d.time, y: d.difficulty }))}
-              color="var(--accent)"
-              formatY={fmtNum}
-            />
+            <BigChart points={shownPoints} color="var(--accent)" formatY={fmtNum} />
             <div className="sub" style={{ marginTop: 6 }}>
               Every difficulty adjustment since block 0 (mempool.space). The flat start is the early era; the curve is
-              the exponential growth of the network.
+              the exponential growth of the network. Switch the range to zoom in.
             </div>
           </div>
         </Panel>

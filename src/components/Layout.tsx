@@ -205,6 +205,9 @@ export function Layout({ children }: { children: ReactNode }) {
             </a>
           </div>
         </div>
+        <div className="mega-mark" aria-hidden="true">
+          PQSB
+        </div>
         <div className="footer-bottom">
           <div>
             <span>PQSB Explorer · built for the Contextmaxxing Competition</span>

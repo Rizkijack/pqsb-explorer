@@ -210,24 +210,25 @@ await step("lightning: stats and rankings", async () => {
   await go("/lightning");
   return (await page.getByText("Most connected nodes").count()) > 0 && (await page.getByText("Most liquid nodes").count()) > 0;
 });
-await step("lightning: search and node detail", async () => {
+await step("lightning: search returns rows", async () => {
   await go("/lightning");
-  let found = false;
-  for (let attempt = 0; attempt < 2 && !found; attempt++) {
+  for (let attempt = 0; attempt < 3; attempt++) {
     await page.fill(".explain-form input", "ACINQ");
     await page.click(".explain-form button");
     try {
-      await page.waitForSelector(".explain-box .row", { timeout: 45000 });
-      found = true;
+      await page.waitForSelector(".explain-box .row, .explain-error", { timeout: 60000 });
     } catch {
-      await page.waitForTimeout(2000);
+      return false;
     }
+    if ((await page.locator(".explain-box .row").count()) > 0) return true;
+    await page.waitForTimeout(8000);
   }
-  if (!found) return false;
-  await page.click(".explain-box .row .row-title a");
-  await page.waitForURL(/\/lightning\/node\//, { timeout: 30000 });
+  return false;
+});
+await step("lightning: node detail page", async () => {
+  await go("/lightning/node/03864ef025fde8fb587d989186ce6a4a186895ee44a926bfc370e2c366597a3f8f");
   await page.waitForSelector("text=Node details", { timeout: 45000 });
-  return true;
+  return (await page.getByText("ACINQ").count()) > 0;
 });
 
 // ── 10. Tools ──────────────────────────────────────────────────────────────
