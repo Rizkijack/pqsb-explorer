@@ -1,4 +1,4 @@
-import { withNetwork } from "./network";
+import { withExplicitNetwork, withNetwork, type Network } from "./network";
 
 export class ApiError extends Error {
   status: number;
@@ -31,6 +31,19 @@ async function parse<T>(res: Response): Promise<T> {
 
 export async function api<T>(path: string, signal?: AbortSignal): Promise<T> {
   const res = await fetch(`/api${withNetwork(path)}`, { signal, headers: { accept: "application/json" } });
+  return parse<T>(res);
+}
+
+/**
+ * Fetch an endpoint for an exact network. Unlike api(), this never inherits the
+ * currently selected site network, so descriptor-driven scans cannot issue a
+ * query with two conflicting network parameters.
+ */
+export async function apiWithNetwork<T>(path: string, network: Network, signal?: AbortSignal): Promise<T> {
+  const res = await fetch(`/api${withExplicitNetwork(path, network)}`, {
+    signal,
+    headers: { accept: "application/json" },
+  });
   return parse<T>(res);
 }
 

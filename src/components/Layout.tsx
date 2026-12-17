@@ -15,6 +15,9 @@ const NAV = [
   { href: "/mining", label: "Mining" },
   { href: "/lightning", label: "Lightning" },
   { href: "/tools", label: "Tools" },
+  { href: "/watchlist", label: "Watchlist" },
+  { href: "/watch-wallet", label: "Watch-only" },
+  { href: "/alerts", label: "Alerts" },
   { href: "/pqsb", label: "PQSB" },
   { href: "/api-docs", label: "API" },
 ];
@@ -223,6 +226,8 @@ export function Layout({ children }: { children: ReactNode }) {
             <Link to="/lightning">Lightning</Link>
             <Link to="/tools">Tools</Link>
             <Link to="/watchlist">Watchlist</Link>
+            <Link to="/watch-wallet">Watch-only wallet</Link>
+            <Link to="/alerts">Alerts</Link>
           </div>
           <div>
             <h4>PQSB</h4>

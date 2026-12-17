@@ -3,6 +3,7 @@ import { Layout } from "./components/Layout";
 import { useNetwork } from "./lib/network";
 import { segments, usePath } from "./lib/router";
 import { Address } from "./pages/Address";
+import { Alerts } from "./pages/Alerts";
 import { ApiDocs } from "./pages/ApiDocs";
 import { BlockDetail } from "./pages/BlockDetail";
 import { Blocks } from "./pages/Blocks";
@@ -14,10 +15,14 @@ import { Mempool } from "./pages/Mempool";
 import { Mining } from "./pages/Mining";
 import { NotFound } from "./pages/NotFound";
 import { Pqsb } from "./pages/Pqsb";
+import { PqsbReview } from "./pages/PqsbReview";
+import { PqsbScanner } from "./pages/PqsbScanner";
+import { Psbt } from "./pages/Psbt";
 import { Boost, FeeCalculator, ToolsIndex, VerifyMessage } from "./pages/Tools";
 import { TxDetail } from "./pages/TxDetail";
 import { Txs } from "./pages/Txs";
 import { Watchlist } from "./pages/Watchlist";
+import { WatchWallet } from "./pages/WatchWallet";
 
 export function App() {
   const path = usePath();
@@ -58,6 +63,8 @@ export function App() {
       page =
         segs[1] === "broadcast" ? (
           <Broadcast />
+        ) : segs[1] === "psbt" ? (
+          <Psbt />
         ) : segs[1] === "fee" ? (
           <FeeCalculator />
         ) : segs[1] === "verify" ? (
@@ -71,8 +78,23 @@ export function App() {
     case "watchlist":
       page = <Watchlist />;
       break;
+    case "watch-wallet":
+      page = <WatchWallet />;
+      break;
+    case "alerts":
+      page = <Alerts />;
+      break;
     case "pqsb":
-      page = segs[1] === "explainer" ? <Explainer /> : <Pqsb />;
+      page =
+        segs[1] === "explainer" ? (
+          <Explainer />
+        ) : segs[1] === "review" ? (
+          <PqsbReview />
+        ) : segs[1] === "scanner" ? (
+          <PqsbScanner />
+        ) : (
+          <Pqsb />
+        );
       break;
     case "api-docs":
       page = <ApiDocs />;

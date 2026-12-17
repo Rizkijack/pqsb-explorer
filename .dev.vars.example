@@ -1,0 +1,46 @@
+# Local Worker secrets/vars (copy to .dev.vars; never commit real values).
+# These are placeholders only.
+SUBQ_API_KEY=replace-with-your-subq-api-key
+SUBQ_MODEL=subq-savant-1.4
+SUBQ_API_BASE=https://api.subq.ai/v1
+
+# Required for PQSB review admin mutations (mark false positive, restore,
+# under review, and invoke the optional verifier). Send it in the
+# x-pqsb-admin-token request header; the UI keeps it in memory only.
+# It is also accepted for alert cleanup unless ALERT_ADMIN_TOKEN is set.
+PQSB_ADMIN_TOKEN=replace-with-a-long-random-admin-token
+
+# Optional qsb2 verifier sidecar. HTTPS is required except localhost HTTP.
+# QSB_VERIFIER_TOKEN is sent as an Authorization: Bearer token if set.
+# QSB_VERIFIER_URL=https://qsb-verifier.example.com/verify
+# QSB_VERIFIER_TOKEN=replace-with-verifier-bearer-token
+
+# Optional Telegram alert delivery. Create a bot with @BotFather and paste its
+# token here. Alert management tokens are separate per-rule secrets and are
+# never stored in plaintext. Without this, in-app alerts still work and
+# Telegram deliveries are recorded as skipped with an honest reason.
+# TELEGRAM_BOT_TOKEN=replace-with-telegram-bot-token
+
+# Anonymous abuse controls. Values are decimal strings; defaults shown.
+# Only Cloudflare's CF-Connecting-IP is trusted for per-IP windows.
+# SAVANT_ASK_IP_LIMIT=30
+# SAVANT_ASK_IP_WINDOW_SECONDS=3600
+# SAVANT_GENERATION_IP_LIMIT=12
+# SAVANT_GENERATION_IP_WINDOW_SECONDS=3600
+# SAVANT_REFRESH_IP_LIMIT=3
+# SAVANT_REFRESH_IP_WINDOW_SECONDS=86400
+# ALERT_CREATE_IP_LIMIT=10
+# ALERT_CREATE_IP_WINDOW_SECONDS=3600
+# ALERT_MAX_ACTIVE_RULES_PER_CLIENT=10
+# ALERT_RULE_TTL_SECONDS=2592000
+# ALERT_TEST_RULE_LIMIT=5
+# ALERT_TEST_RULE_WINDOW_SECONDS=3600
+
+# Mempool history/lifecycle quotas are fixed in worker/history.ts (not env):
+# 30 track requests per CF-Connecting-IP-derived client per hour and at most
+# 100 distinct tracked transactions per client. GET lifecycle/history is
+# read-only. Cron history budget is 10 upstream calls + 2 snapshot calls; see
+# worker/budgets.ts and the README before raising either limit.
+
+# Optional alert cleanup admin token. If unset, PQSB_ADMIN_TOKEN is accepted.
+# ALERT_ADMIN_TOKEN=replace-with-a-long-random-alert-admin-token

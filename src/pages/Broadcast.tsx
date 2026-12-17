@@ -1,10 +1,17 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Badge, Panel } from "../components/ui";
 import { api, apiPost } from "../lib/api";
+import {
+  consumePsbtBroadcastHandoff,
+  PSBT_HANDOFF_NOTICE,
+} from "../lib/broadcastHandoff";
 import { fmtBtc, fmtBytes, fmtNum, fmtVsize, satVb } from "../lib/format";
 import { Link } from "../lib/router";
 import type { Tx } from "../lib/types";
 import { decodeTx, type DecodedTx } from "../lib/txDecode";
+
+// Re-exported for compatibility with existing imports of this page.
+export { consumePsbtBroadcastHandoff, PSBT_HANDOFF_NOTICE } from "../lib/broadcastHandoff";
 
 interface BroadcastResponse {
   txid: string;
@@ -23,6 +30,15 @@ export function Broadcast() {
   const [mode, setMode] = useState<"single" | "package">("single");
   const [packageHexes, setPackageHexes] = useState<string[]>([]);
   const [packageTxs, setPackageTxs] = useState<DecodedTx[] | null>(null);
+  const [handoffNotice, setHandoffNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    const raw = consumePsbtBroadcastHandoff();
+    if (!raw) return;
+    setMode("single");
+    setHex(raw);
+    setHandoffNotice(PSBT_HANDOFF_NOTICE);
+  }, []);
 
   async function preview() {
     setBusy(true);
@@ -115,6 +131,12 @@ export function Broadcast() {
         </div>
       </div>
 
+      {handoffNotice ? (
+        <div className="notice blue" role="status" style={{ marginBottom: 12 }}>
+          {handoffNotice}
+        </div>
+      ) : null}
+
       <Panel title="Raw transaction hex">
         <div style={{ padding: 16 }}>
           <div style={{ display: "flex", gap: 6, marginBottom: 10 }}>
@@ -163,7 +185,7 @@ export function Broadcast() {
             <button className="btn primary" onClick={preview} disabled={busy || !hex.trim()}>
               {busy ? "Decoding…" : "Preview / decode (no broadcast)"}
             </button>
-            <button className="btn" onClick={() => { setHex(""); setDecoded(null); setPrevoutValues(null); setError(null); setBroadcast(null); setBroadcastError(null); setConfirmed(false); }}>
+            <button className="btn" onClick={() => { setHex(""); setDecoded(null); setPrevoutValues(null); setError(null); setBroadcast(null); setBroadcastError(null); setConfirmed(false); setHandoffNotice(null); }}>
               Clear
             </button>
           </div>

@@ -100,10 +100,14 @@ function withHeaders(res: Response, extra: Record<string, string>): Response {
   return new Response(res.body, { status: res.status, headers });
 }
 
-export function json(data: unknown, status = 200): Response {
+export function json(
+  data: unknown,
+  status = 200,
+  extraHeaders: Record<string, string> = {},
+): Response {
   return new Response(JSON.stringify(data), {
     status,
-    headers: { "content-type": "application/json; charset=utf-8" },
+    headers: { "content-type": "application/json; charset=utf-8", ...extraHeaders },
   });
 }
 
@@ -148,9 +152,11 @@ export function fearGreed(limit = 30): Promise<Response> {
 /** Read an upstream response as JSON, or throw an HttpError carrying the upstream status. */
 export class HttpError extends Error {
   status: number;
-  constructor(status: number, message: string) {
+  headers: Record<string, string>;
+  constructor(status: number, message: string, headers: Record<string, string> = {}) {
     super(message);
     this.status = status;
+    this.headers = headers;
   }
 }
 

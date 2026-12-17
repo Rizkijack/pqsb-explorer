@@ -162,6 +162,14 @@ export interface PqsbDetection {
   evidence: string[];
 }
 
+export type PqsbReviewStatus = "candidate" | "under_review" | "false_positive";
+export type PqsbRegistryState =
+  | "paper_verified"
+  | "candidate"
+  | "under_review"
+  | "false_positive"
+  | "externally_verified";
+
 export interface PqsbRow {
   txid: string;
   block_height: number | null;
@@ -175,13 +183,82 @@ export interface PqsbRow {
   level_hint: string | null;
   note: string | null;
   source: string;
+  /** Paper provenance only. External qsb2 verification is exposed separately. */
   verified: number;
   created_at: number;
+  has_nonce_output?: number | null;
+  review_status?: PqsbReviewStatus;
+  review_note?: string | null;
+  reviewer?: string | null;
+  reviewed_at?: number | null;
+  review_updated_at?: number | null;
+}
+
+export interface PqsbRegistryRow extends PqsbRow {
+  review_status: PqsbReviewStatus;
+  review_note: string | null;
+  reviewer: string | null;
+  reviewed_at: number | null;
+  review_updated_at: number | null;
+  paper_verified: boolean;
+  external_verified: boolean;
+  external_verified_at: number | null;
+  external_verifier_version: string | null;
+  verification_count: number;
+  state: PqsbRegistryState;
+}
+
+export interface PqsbStats {
+  total: number;
+  activeTotal: number;
+  registryTotal: number;
+  verified: number;
+  paperVerified: number;
+  externallyVerified: number;
+  candidates: number;
+  underReview: number;
+  falsePositives: number;
+}
+
+export type PqsbVerificationStatus = "verified" | "not_verified" | "error" | "timeout";
+
+export interface PqsbVerification {
+  id: number;
+  txid: string;
+  method: string;
+  status: PqsbVerificationStatus;
+  verifier_version: string | null;
+  evidence: unknown;
+  error: unknown;
+  created_at: number;
+}
+
+export interface PqsbReviewConfig {
+  network: string;
+  adminConfigured: boolean;
+  verifier: { configured: boolean; reason: string | null };
+  adminHeader: string;
+  paperVerification: string;
+  externalVerification: string;
+}
+
+export interface PqsbReviewQueue {
+  network: string;
+  filter: string;
+  count: number;
+  items: PqsbRegistryRow[];
+}
+
+export interface PqsbReviewDetail {
+  txid: string;
+  item: PqsbRegistryRow;
+  state: PqsbRegistryState;
+  verifications: PqsbVerification[];
 }
 
 export interface PqsbTxLookup {
   txid: string;
-  known: PqsbRow | null;
+  known: PqsbRegistryRow | null;
   detection: PqsbDetection;
 }
 
@@ -196,11 +273,81 @@ export interface PqsbScanResult {
 }
 
 export interface ExplainResult {
-  txid: string;
+  txid?: string;
+  scope?: SavantScope;
+  subject?: string;
+  network?: string;
+  contextVersion?: number;
   explanation: string;
   model: string;
   cached: boolean;
   promptChars: number;
+  evidence?: SavantEvidence | null;
+  truncated?: boolean;
+}
+
+export type SavantScope = "tx" | "block" | "address" | "pqsb";
+
+export interface SavantEvidenceFact {
+  label: string;
+  value: string;
+}
+
+export interface SavantEvidenceSection {
+  title: string;
+  lines: string[];
+}
+
+export interface SavantLimits {
+  sampled: number;
+  total: number | null;
+  unit: string;
+  note: string;
+}
+
+export interface SavantEvidence {
+  scope: SavantScope;
+  subject: string;
+  network: string;
+  contextVersion: number;
+  summary: string;
+  facts: SavantEvidenceFact[];
+  sections: SavantEvidenceSection[];
+  warnings: string[];
+  limits: SavantLimits | null;
+  truncated: boolean;
+}
+
+export interface SavantEvidenceResult {
+  scope: SavantScope;
+  subject: string;
+  network: string;
+  contextVersion: number;
+  evidence: SavantEvidence;
+  promptChars: number;
+  truncated: boolean;
+}
+
+export interface SavantAskResult {
+  scope: SavantScope;
+  subject: string;
+  network: string;
+  contextVersion: number;
+  question: string;
+  answer: string;
+  model: string;
+  cached: boolean;
+  promptChars: number;
+  evidence: SavantEvidence | null;
+  truncated: boolean;
+}
+
+export interface SavantConfig {
+  configured: boolean;
+  model: string;
+  contextVersion: number;
+  scopes: SavantScope[];
+  cache: string;
 }
 
 export interface FngEntry {

@@ -1,11 +1,121 @@
-import { useEffect, useState } from "react";
-import { Badge, Crumb, Kv, Panel, Spinner, StateView } from "../components/ui";
+import { useState, type ReactNode } from "react";
+import { PqsbStateBadges } from "../components/PqsbStateBadges";
+import { SavantPanel } from "../components/SavantPanel";
+import { Badge, Crumb, Kv, Panel, StateView } from "../components/ui";
 import { api, apiPost, ApiError } from "../lib/api";
-import { decodeOpReturn, fmtBtc, fmtBytes, fmtDate, fmtNum, fmtVsize, satVb, shortHash } from "../lib/format";
+import { decodeOpReturn, fmtBtc, fmtBytes, fmtDate, fmtNum, fmtVsize, satVb, shortHash, timeAgo } from "../lib/format";
 import { Link } from "../lib/router";
-import type { ExplainResult, PqsbTxLookup, Tx, TxOutspend } from "../lib/types";
+import type { PqsbTxLookup, Tx, TxOutspend } from "../lib/types";
 import { useApi } from "../lib/useApi";
 import { useTip } from "../lib/tip";
+
+type TxLifecycleState = "mempool" | "confirmed" | "dropped_candidate" | "replaced" | "unknown";
+
+interface TxLifecycleEvent {
+  id: number;
+  network: string;
+  txid: string;
+  ts: number;
+  state: TxLifecycleState;
+  detail: Record<string, unknown>;
+}
+
+interface TxLifecycleView {
+  network: string;
+  txid: string;
+  inputOutpoints: { txid: string; vout: number }[];
+  state: TxLifecycleState;
+  firstSeen: number;
+  lastSeen: number;
+  confirmedHeight: number | null;
+  replacementTxid: string | null;
+  lastError: string | null;
+  updatedAt: number;
+  events: TxLifecycleEvent[];
+}
+
+type LifecycleResponse =
+  | TxLifecycleView
+  | {
+      tracked: boolean;
+      network: string;
+      txid: string;
+      lifecycle: TxLifecycleView | null;
+    };
+
+type TrackLifecycleResponse = Exclude<LifecycleResponse, TxLifecycleView>;
+
+function unwrapLifecycle(data: LifecycleResponse | null): TxLifecycleView | null {
+  if (!data) return null;
+  if ("lifecycle" in data) return data.lifecycle;
+  return data;
+}
+
+function lifecycleErrorText(err: unknown): string {
+  const base = err instanceof Error ? err.message : String(err);
+  const detail =
+    err instanceof ApiError && err.data && typeof err.data === "object" && "detail" in err.data
+      ? String((err.data as { detail: unknown }).detail)
+      : "";
+  return detail && detail !== base ? `${base}: ${detail}` : base;
+}
+
+type LifecycleTone = "default" | "green" | "amber" | "blue" | "purple" | "red";
+
+const LIFECYCLE_META: Record<
+  TxLifecycleState,
+  { label: string; tone: LifecycleTone; note: string }
+> = {
+  mempool: {
+    label: "mempool",
+    tone: "amber",
+    note: "The transaction was observed in the mempool by the latest lifecycle check.",
+  },
+  confirmed: {
+    label: "confirmed",
+    tone: "green",
+    note: "The transaction was observed confirmed in a block.",
+  },
+  dropped_candidate: {
+    label: "dropped candidate",
+    tone: "amber",
+    note: "This is a dropped candidate, not proof of replacement or eviction: the transaction was absent during a bounded check and may reappear or confirm.",
+  },
+  replaced: {
+    label: "replaced",
+    tone: "purple",
+    note: "A different transaction spending at least one identical input was found. The replacement link below comes from that conflicting-input evidence.",
+  },
+  unknown: {
+    label: "unknown",
+    tone: "default",
+    note: "The transaction was not found or the available evidence is incomplete. This is not proof of replacement.",
+  },
+};
+
+function lifecycleMeta(state: TxLifecycleState) {
+  return LIFECYCLE_META[state] ?? LIFECYCLE_META.unknown;
+}
+
+function eventDetailText(event: TxLifecycleEvent): string {
+  const detail = event.detail ?? {};
+  const parts: string[] = [];
+  if (typeof detail.reason === "string") parts.push(detail.reason.replace(/_/g, " "));
+  if (typeof detail.blockHeight === "number") parts.push(`block #${fmtNum(detail.blockHeight)}`);
+  if (typeof detail.status === "number") parts.push(`HTTP ${detail.status}`);
+  if (Array.isArray(detail.matchedInputs) && detail.matchedInputs.length > 0) {
+    parts.push(
+      `${detail.matchedInputs.length} conflicting input${detail.matchedInputs.length === 1 ? "" : "s"}`,
+    );
+  }
+  if (detail.candidateSearchComplete === true) parts.push("bounded candidate search complete");
+  if (detail.candidateSearchComplete === false) parts.push("bounded candidate search incomplete");
+  return parts.join(" · ") || "State recorded";
+}
+
+function seenText(ts: number): string {
+  return ts > 0 ? `${fmtDate(ts)} (${timeAgo(ts)})` : "—";
+}
 
 export function TxDetail({ txid }: { txid: string }) {
   const { data: tx, loading, error } = useApi<Tx>(`/tx/${txid}`);
@@ -15,38 +125,66 @@ export function TxDetail({ txid }: { txid: string }) {
   const [hex, setHex] = useState<string | null>(null);
   const [hexBusy, setHexBusy] = useState(false);
   const [hexError, setHexError] = useState<string | null>(null);
-  const [explain, setExplain] = useState<ExplainResult | null>(null);
-  const [aiBusy, setAiBusy] = useState(false);
-  const [aiError, setAiError] = useState<string | null>(null);
+  const [lifecycle, setLifecycle] = useState<TxLifecycleView | null>(null);
+  const [lifecycleBusy, setLifecycleBusy] = useState(false);
+  const [lifecycleError, setLifecycleError] = useState<string | null>(null);
 
-  useEffect(() => {
-    let alive = true;
-    api<ExplainResult>(`/ai/explain?txid=${txid}`)
-      .then((r) => {
-        if (alive) setExplain(r);
-      })
-      .catch(() => {
-        // no cached explanation yet
-      });
-    return () => {
-      alive = false;
-    };
-  }, [txid]);
-
-  async function runExplain(refresh: boolean) {
-    setAiBusy(true);
-    setAiError(null);
+  async function trackLifecycle() {
+    if (lifecycleBusy) return;
+    setLifecycleBusy(true);
+    setLifecycleError(null);
     try {
-      setExplain(await apiPost<ExplainResult>("/ai/explain", { txid, refresh }));
+      // Tracking is an explicit write. A GET must never create/refresh the
+      // stored lifecycle record or consume the per-client tracking quota.
+      const tracked = await apiPost<TrackLifecycleResponse>(`/tx/${txid}/track`, {});
+      const initial = unwrapLifecycle(tracked);
+      if (!initial) {
+        setLifecycleError("The tracking API returned no lifecycle record.");
+        return;
+      }
+      setLifecycle(initial);
+
+      // Follow the write with a read-only refresh so the timeline includes
+      // the event recorded by POST.
+      try {
+        const refreshed = unwrapLifecycle(
+          await api<LifecycleResponse>(`/tx/${txid}/lifecycle`),
+        );
+        if (refreshed) setLifecycle(refreshed);
+      } catch (refreshError) {
+        setLifecycleError(`Tracked, but the lifecycle refresh failed: ${lifecycleErrorText(refreshError)}`);
+      }
     } catch (err) {
-      const base = err instanceof Error ? err.message : String(err);
-      const detail =
-        err instanceof ApiError && err.data && typeof err.data === "object" && "detail" in err.data
-          ? String((err.data as { detail: unknown }).detail)
-          : "";
-      setAiError(detail && detail !== base ? `${base}: ${detail}` : base);
+      setLifecycleError(lifecycleErrorText(err));
     } finally {
-      setAiBusy(false);
+      setLifecycleBusy(false);
+    }
+  }
+
+  async function refreshLifecycle() {
+    if (lifecycleBusy) return;
+    setLifecycleBusy(true);
+    setLifecycleError(null);
+    try {
+      // Refresh is deliberately GET-only; it cannot start tracking.
+      const refreshed = unwrapLifecycle(
+        await api<LifecycleResponse>(`/tx/${txid}/lifecycle`),
+      );
+      if (!refreshed) {
+        setLifecycle(null);
+        setLifecycleError("No lifecycle record is stored yet. Click Track lifecycle to start one.");
+        return;
+      }
+      setLifecycle(refreshed);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 404) {
+        setLifecycle(null);
+        setLifecycleError("No lifecycle record is stored yet. Click Track lifecycle to start one.");
+      } else {
+        setLifecycleError(lifecycleErrorText(err));
+      }
+    } finally {
+      setLifecycleBusy(false);
     }
   }
 
@@ -71,6 +209,150 @@ export function TxDetail({ txid }: { txid: string }) {
   const confirmations =
     tx?.status.confirmed && tx.status.block_height && tip.height ? tip.height - tx.status.block_height + 1 : 0;
   const rbf = tx?.vin.some((v) => v.sequence < 0xfffffffe) ?? false;
+
+  const lifecycleConfirmations =
+    lifecycle?.state === "confirmed" &&
+    lifecycle.confirmedHeight !== null &&
+    tip.height !== null
+      ? Math.max(0, tip.height - lifecycle.confirmedHeight + 1)
+      : null;
+  const lifecycleEvents =
+    lifecycle && Array.isArray(lifecycle.events) ? lifecycle.events : [];
+
+  const lifecycleRows: [ReactNode, ReactNode][] = [];
+  if (lifecycle) {
+    const meta = lifecycleMeta(lifecycle.state);
+    lifecycleRows.push(
+      ["State", <Badge tone={meta.tone}>{meta.label}</Badge>],
+      ["Network", lifecycle.network],
+      ["First seen", seenText(lifecycle.firstSeen)],
+      ["Last seen", seenText(lifecycle.lastSeen)],
+      [
+        "Confirmations",
+        lifecycle.state === "confirmed"
+          ? lifecycleConfirmations !== null
+            ? fmtNum(lifecycleConfirmations)
+            : "confirmed (tip unavailable)"
+          : "0 (not confirmed)",
+      ],
+      ["Tracked txid", <span className="hash">{lifecycle.txid}</span>],
+    );
+    if (lifecycle.confirmedHeight !== null) {
+      lifecycleRows.push([
+        "Confirmed height",
+        <Link to={`/block/${lifecycle.confirmedHeight}`}>
+          block #{fmtNum(lifecycle.confirmedHeight)}
+        </Link>,
+      ]);
+    }
+    if (lifecycle.state === "replaced" && lifecycle.replacementTxid) {
+      lifecycleRows.push([
+        "Replacement",
+        <Link to={`/tx/${lifecycle.replacementTxid}`}>
+          <span className="hash">{lifecycle.replacementTxid}</span>
+        </Link>,
+      ]);
+    }
+    lifecycleRows.push(["Lifecycle updated", seenText(lifecycle.updatedAt)]);
+  }
+
+  const txStatusText = tx
+    ? tx.status.confirmed
+      ? `confirmed${tx.status.block_height ? ` in block #${fmtNum(tx.status.block_height)}` : ""}`
+      : "unconfirmed (mempool)"
+    : error === "Not Found"
+      ? "not currently available from the transaction API"
+      : "unavailable from the transaction API";
+
+  const lifecyclePanel = (
+    <Panel
+      title={
+        <span style={{ display: "inline-flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+          Transaction lifecycle
+          {lifecycle ? (
+            <Badge tone={lifecycleMeta(lifecycle.state).tone}>
+              {lifecycleMeta(lifecycle.state).label}
+            </Badge>
+          ) : null}
+        </span>
+      }
+      action={
+        <button
+          className="btn primary"
+          onClick={() => void (lifecycle ? refreshLifecycle() : trackLifecycle())}
+          disabled={lifecycleBusy}
+        >
+          {lifecycleBusy
+            ? lifecycle
+              ? "Refreshing…"
+              : "Tracking…"
+            : lifecycle
+              ? "Refresh lifecycle"
+              : "Track lifecycle"}
+        </button>
+      }
+    >
+      {lifecycleError ? (
+        <div className="state error" style={{ padding: "14px 16px", textAlign: "left" }}>
+          Could not load lifecycle: {lifecycleError}
+        </div>
+      ) : null}
+
+      {lifecycle ? (
+        <>
+          <Kv rows={lifecycleRows} />
+          {lifecycle.state === "dropped_candidate" || lifecycle.state === "unknown" ? (
+            <div className="notice amber">{lifecycleMeta(lifecycle.state).note}</div>
+          ) : (
+            <div className="panel-pad" style={{ paddingTop: 0, color: "var(--muted)", fontSize: 12.5 }}>
+              {lifecycleMeta(lifecycle.state).note}
+            </div>
+          )}
+          {lifecycle.lastError ? (
+            <div className="panel-pad" style={{ paddingTop: 0, fontSize: 12.5 }}>
+              <span style={{ color: "var(--muted)" }}>Last lookup note: </span>
+              {lifecycle.lastError}
+            </div>
+          ) : null}
+
+          <div style={{ borderTop: "1px solid var(--border-soft)" }}>
+            <div className="panel-pad" style={{ paddingBottom: 8, fontWeight: 600, fontSize: 12.5 }}>
+              Event timeline
+            </div>
+            {lifecycleEvents.length > 0 ? (
+              lifecycleEvents.map((event) => {
+                const meta = lifecycleMeta(event.state);
+                return (
+                  <div className="row" key={event.id}>
+                    <div className="row-main">
+                      <div className="row-title">
+                        <Badge tone={meta.tone}>{meta.label}</Badge>
+                        <span className="fine">{fmtDate(event.ts)}</span>
+                      </div>
+                      <div className="row-sub">{eventDetailText(event)}</div>
+                    </div>
+                  </div>
+                );
+              })
+            ) : (
+              <div className="state">No lifecycle events recorded yet.</div>
+            )}
+          </div>
+        </>
+      ) : (
+        <div className="panel-pad" style={{ color: "var(--muted)", fontSize: 12.5 }}>
+          Read-only status from the transaction lookup: {txStatusText}. No lifecycle request has been
+          made.
+          <div style={{ marginTop: 6 }}>
+            Click <strong>Track lifecycle</strong> to explicitly POST a tracking request, then
+            read the stored record. Use <strong>Refresh lifecycle</strong> for read-only GET
+            updates. Tracking stores only the txid and spent outpoints; it does not send wallet
+            keys or address history.
+          </div>
+        </div>
+      )}
+    </Panel>
+  );
 
   return (
     <>
@@ -127,6 +409,10 @@ export function TxDetail({ txid }: { txid: string }) {
                 ]}
               />
             </Panel>
+
+            <div style={{ height: 12 }} />
+
+            {lifecyclePanel}
 
             <div style={{ height: 12 }} />
 
@@ -208,10 +494,10 @@ export function TxDetail({ txid }: { txid: string }) {
 
             <Panel
               title={
-                <span style={{ display: "inline-flex", gap: 8, alignItems: "center" }}>
+                <span style={{ display: "inline-flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
                   PQSB analysis{" "}
-                  {pqsb?.known?.verified ? (
-                    <Badge tone="green">verified spend</Badge>
+                  {pqsb?.known ? (
+                    <PqsbStateBadges row={pqsb.known} />
                   ) : pqsb?.detection?.isPqsb ? (
                     <Badge tone="amber">candidate</Badge>
                   ) : (
@@ -223,14 +509,25 @@ export function TxDetail({ txid }: { txid: string }) {
               {pqsb ? (
                 <>
                   {pqsb.known ? (
-                    <div className="notice green" style={{ margin: "14px 16px" }}>
-                      <strong>Registry entry</strong> · {pqsb.known.verified ? "verified from the PQSB paper" : "heuristic candidate"} ·{" "}
-                      {pqsb.known.kind} lock{ pqsb.known.level_hint ? ` · ${pqsb.known.level_hint}` : ""}
+                    <div className={`notice ${pqsb.known.review_status === "false_positive" ? "amber" : "green"}`} style={{ margin: "14px 16px" }}>
+                      <strong>Registry entry</strong> · {pqsb.known.kind} lock
+                      {pqsb.known.level_hint ? ` · ${pqsb.known.level_hint}` : ""}
                       {pqsb.known.block_height ? (
                         <>
                           {" "}
                           · block <Link to={`/block/${pqsb.known.block_height}`}>#{fmtNum(pqsb.known.block_height)}</Link>
                         </>
+                      ) : null}
+                      <div style={{ marginTop: 4 }}>
+                        Paper provenance: {pqsb.known.paper_verified ? "published in the PQSB paper" : "not paper-seeded"}
+                        {" · "}External qsb2: {pqsb.known.external_verified ? "verified" : "not verified"}
+                        {" · "}Review: {pqsb.known.review_status.replace("_", " ")}
+                      </div>
+                      {pqsb.known.review_note ? (
+                        <div style={{ marginTop: 4 }}>
+                          {pqsb.known.review_note}
+                          {pqsb.known.reviewer ? ` — ${pqsb.known.reviewer}` : ""}
+                        </div>
                       ) : null}
                       {pqsb.known.note ? <div style={{ marginTop: 4 }}>{pqsb.known.note}</div> : null}
                     </div>
@@ -289,8 +586,8 @@ export function TxDetail({ txid }: { txid: string }) {
                         </ul>
                       </div>
                       <div className="notice amber" style={{ marginTop: 0 }}>
-                        A fingerprint is a shape match, not a proof. Only the official PQSB verifier, which checks the
-                        script against Bitcoin Core's consensus rules, can confirm a quantum-safe spend.
+                        A fingerprint is a shape match, not a proof. The Worker cannot run Bitcoin Core consensus verification
+                        itself; only a configured qsb2 sidecar can add the separate externally verified state.
                       </div>
                     </>
                   ) : (
@@ -307,56 +604,7 @@ export function TxDetail({ txid }: { txid: string }) {
 
             <div style={{ height: 12 }} />
 
-            <Panel
-              title={
-                <span style={{ display: "inline-flex", gap: 8, alignItems: "center" }}>
-                  Explain with Savant <Badge tone="blue">long context</Badge>
-                </span>
-              }
-              action={
-                <div style={{ display: "flex", gap: 8 }}>
-                  {explain ? (
-                    <button className="btn" onClick={() => runExplain(true)} disabled={aiBusy}>
-                      Regenerate
-                    </button>
-                  ) : null}
-                  <button className="btn primary" onClick={() => runExplain(false)} disabled={aiBusy}>
-                    {aiBusy ? "Reading the scripts…" : explain ? "Explain again" : "Explain this transaction"}
-                  </button>
-                </div>
-              }
-            >
-              {aiError ? (
-                <div className="notice amber" style={{ marginTop: 14 }}>
-                  {aiError}
-                </div>
-              ) : null}
-              {aiBusy ? (
-                <div className="state">
-                  <Spinner /> <span style={{ marginLeft: 8 }}>Savant is reading the full transaction and its scripts…</span>
-                </div>
-              ) : null}
-              {explain && !aiBusy ? (
-                <>
-                  <div className="prose" style={{ padding: 16, whiteSpace: "pre-wrap" }}>
-                    {explain.explanation}
-                  </div>
-                  <div className="panel-pad" style={{ paddingTop: 0, color: "var(--muted)", fontSize: 11.5 }}>
-                    {explain.model} ·{" "}
-                    {explain.promptChars
-                      ? `${explain.promptChars.toLocaleString("en-US")} chars of context`
-                      : "context cached"}{" "}
-                    · {explain.cached ? "cached" : "fresh"}
-                  </div>
-                </>
-              ) : null}
-              {!explain && !aiBusy && !aiError ? (
-                <div className="panel-pad" style={{ color: "var(--muted)", fontSize: 12.5 }}>
-                  Savant receives the whole transaction: every script hex, the opcode counts and the PQSB
-                  fingerprint, then explains it in plain English. Explanations are cached per transaction.
-                </div>
-              ) : null}
-            </Panel>
+            <SavantPanel scope="tx" subject={txid} title="Savant: transaction" />
 
             <div style={{ height: 12 }} />
 
@@ -379,6 +627,7 @@ export function TxDetail({ txid }: { txid: string }) {
           </>
         ) : null}
       </StateView>
+      {!tx && !loading ? <div style={{ marginTop: 12 }}>{lifecyclePanel}</div> : null}
     </>
   );
 }

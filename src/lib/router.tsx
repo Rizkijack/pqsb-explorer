@@ -47,10 +47,23 @@ export function Link({
   );
 }
 
-/** Split "/block/123?x=1" into path segments. */
+/** Decode a path segment without letting malformed escapes crash the app. */
+export function safeDecodeURIComponent(segment: string): string {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+}
+
+/** Split "/block/123?x=1" into decoded path segments, dropping dot segments. */
 export function segments(path: string): string[] {
   const pathname = path.split("?")[0];
-  return pathname.split("/").filter(Boolean).map(decodeURIComponent);
+  return pathname
+    .split("/")
+    .filter(Boolean)
+    .map(safeDecodeURIComponent)
+    .filter((segment) => segment !== "." && segment !== "..");
 }
 
 export function queryParam(path: string, name: string): string | null {

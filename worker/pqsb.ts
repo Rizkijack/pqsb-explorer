@@ -1,4 +1,5 @@
-import type { Env, EsploraTx, PqsbRow } from "./types";
+import type { Env, EsploraTx, PqsbRegistryRow, PqsbRow, PqsbStats } from "./types";
+import { getPqsbReviewStats, listPqsbRegistry } from "./pqsbReview";
 
 export interface OpCounts {
   ops: number;
@@ -183,8 +184,8 @@ export async function insertHit(
   const res = await env.DB.prepare(
     `INSERT OR IGNORE INTO pqsb_tx
       (txid, block_height, block_hash, block_time, kind, confidence, script_bytes, ops, witness_items,
-       level_hint, note, source, verified, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, 0, ?)`,
+       level_hint, note, source, verified, has_nonce_output, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, 0, ?, ?)`,
   )
     .bind(
       tx.txid,
@@ -197,32 +198,51 @@ export async function insertHit(
       hit.ops.ops,
       hit.witnessItems,
       source,
+      hit.hasNonceOutput ? 1 : 0,
       now,
     )
     .run();
-  return (res.meta?.changes ?? 0) > 0;
+  const inserted = (res.meta?.changes ?? 0) > 0;
+  if (!inserted) {
+    // A candidate first seen in the mempool has no block data. When a later
+    // confirmed observation arrives, fill only the confirmation fields; keep
+    // source, paper verification, review state and all audit fields intact.
+    const confirmation = confirmedBlockFields(tx);
+    if (confirmation) {
+      await env.DB.prepare(
+        `UPDATE pqsb_tx
+         SET block_height = ?, block_hash = ?, block_time = ?
+         WHERE txid = ? AND block_height IS NULL`,
+      )
+        .bind(confirmation.block_height, confirmation.block_hash, confirmation.block_time, tx.txid)
+        .run();
+    }
+  }
+  return inserted;
 }
 
-export async function listKnown(env: Env, limit = 100): Promise<PqsbRow[]> {
-  const res = await env.DB.prepare(
-    `SELECT * FROM pqsb_tx ORDER BY verified DESC, block_height DESC, created_at DESC LIMIT ?`,
-  )
-    .bind(limit)
-    .all<PqsbRow>();
-  return res.results ?? [];
+/** Confirmation fields to merge into an existing candidate, or null for mempool txs. */
+export function confirmedBlockFields(
+  tx: EsploraTx,
+): { block_height: number; block_hash: string | null; block_time: number | null } | null {
+  if (!tx.status.confirmed || tx.status.block_height === undefined || tx.status.block_height === null) return null;
+  return {
+    block_height: tx.status.block_height,
+    block_hash: tx.status.block_hash ?? null,
+    block_time: tx.status.block_time ?? null,
+  };
+}
+
+export async function listKnown(env: Env, limit = 100): Promise<PqsbRegistryRow[]> {
+  return listPqsbRegistry(env, limit);
 }
 
 export async function getKnown(env: Env, txid: string): Promise<PqsbRow | null> {
   return await env.DB.prepare(`SELECT * FROM pqsb_tx WHERE txid = ?`).bind(txid).first<PqsbRow>();
 }
 
-export async function pqsbStats(env: Env): Promise<{ total: number; verified: number; candidates: number }> {
-  const row = await env.DB.prepare(
-    `SELECT COUNT(*) AS total, COALESCE(SUM(verified), 0) AS verified FROM pqsb_tx`,
-  ).first<{ total: number; verified: number }>();
-  const total = row?.total ?? 0;
-  const verified = row?.verified ?? 0;
-  return { total, verified, candidates: total - verified };
+export async function pqsbStats(env: Env): Promise<PqsbStats> {
+  return getPqsbReviewStats(env);
 }
 
 export async function getCursor(env: Env): Promise<{ height: number; start: number } | null> {

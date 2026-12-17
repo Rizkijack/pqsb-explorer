@@ -9,6 +9,11 @@ import { verifyBitcoinMessage, type VerifyResult } from "../lib/verifyMessage";
 export function ToolsIndex() {
   const tools = [
     {
+      title: "PSBT studio",
+      text: "Inspect, combine, finalize and sign PSBTs with a Ledger, then hand the raw transaction to Broadcast.",
+      to: "/tools/psbt",
+    },
+    {
       title: "Broadcast & preview",
       text: "Decode a signed raw transaction locally, inspect outputs and fee, then push it to the network.",
       to: "/tools/broadcast",

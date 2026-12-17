@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { SavantPanel } from "../components/SavantPanel";
 import { TxRow } from "../components/lists";
 import { Badge, Crumb, Kv, LoadMore, Panel, StateView } from "../components/ui";
 import { api } from "../lib/api";
@@ -26,6 +27,7 @@ export function BlockDetail({ id }: { id: string }) {
   const [scan, setScan] = useState<PqsbScanResult | null>(null);
   const [scanError, setScanError] = useState<string | null>(null);
   const [scanBusy, setScanBusy] = useState(false);
+  const [savantHit, setSavantHit] = useState<string | null>(null);
 
   const subsidy = block ? Math.floor(5_000_000_000 / 2 ** Math.floor(block.height / 210_000)) : 0;
   const coinbaseOut = coinbase ? coinbase.vout.reduce((s, v) => s + v.value, 0) : null;
@@ -121,6 +123,10 @@ export function BlockDetail({ id }: { id: string }) {
 
             <div style={{ height: 12 }} />
 
+            <SavantPanel scope="block" subject={block.id} title="Savant: block" />
+
+            <div style={{ height: 12 }} />
+
             <Panel
               title={
                 <span style={{ display: "inline-flex", gap: 8, alignItems: "center" }}>
@@ -146,19 +152,35 @@ export function BlockDetail({ id }: { id: string }) {
                     <strong>{scan.hits.length}</strong> PQSB candidate{scan.hits.length === 1 ? "" : "s"} in this page
                   </div>
                   {scan.hits.map((hit) => (
-                    <div className="row" key={hit.txid}>
-                      <div className="row-icon">{hit.kind === "legacy" ? "LGCY" : "SGW"}</div>
-                      <div className="row-main">
-                        <div className="row-title">
-                          <Link className="hash" to={`/tx/${hit.txid}`}>
-                            {shortHash(hit.txid, 12, 8)}
-                          </Link>
-                          <Badge tone={hit.confidence === "strong" ? "green" : "amber"}>{hit.confidence}</Badge>
-                          {hit.hasNonceOutput ? <Badge tone="blue">OP_RETURN nonce</Badge> : null}
+                    <div key={hit.txid}>
+                      <div className="row">
+                        <div className="row-icon">{hit.kind === "legacy" ? "LGCY" : "SGW"}</div>
+                        <div className="row-main">
+                          <div className="row-title">
+                            <Link className="hash" to={`/tx/${hit.txid}`}>
+                              {shortHash(hit.txid, 12, 8)}
+                            </Link>
+                            <Badge tone={hit.confidence === "strong" ? "green" : "amber"}>{hit.confidence}</Badge>
+                            {hit.hasNonceOutput ? <Badge tone="blue">OP_RETURN nonce</Badge> : null}
+                          </div>
+                          <div className="row-sub">{hit.evidence.join(" · ")}</div>
                         </div>
-                        <div className="row-sub">{hit.evidence.join(" · ")}</div>
+                        <div className="row-meta">
+                          {fmtNum(hit.scriptBytes)} B script
+                          <button
+                            className="btn row-savant-btn"
+                            onClick={() => setSavantHit(savantHit === hit.txid ? null : hit.txid)}
+                            aria-expanded={savantHit === hit.txid}
+                          >
+                            {savantHit === hit.txid ? "Hide Savant" : "Savant"}
+                          </button>
+                        </div>
                       </div>
-                      <div className="row-meta">{fmtNum(hit.scriptBytes)} B script</div>
+                      {savantHit === hit.txid ? (
+                        <div className="savant-embed">
+                          <SavantPanel scope="pqsb" subject={hit.txid} title="Savant: PQSB candidate" />
+                        </div>
+                      ) : null}
                     </div>
                   ))}
                   {scan.nextStart !== null ? (

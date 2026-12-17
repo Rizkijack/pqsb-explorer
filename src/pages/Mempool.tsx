@@ -1,15 +1,51 @@
+import { useEffect, useState } from "react";
 import { RecentTxRow } from "../components/lists";
+import { MempoolHistoryChart } from "../components/MempoolHistoryChart";
 import { Badge, Panel, StateView } from "../components/ui";
 import { fmtBytes, fmtNum } from "../lib/format";
+import type { MempoolHistoryPoint } from "../lib/mempoolHistory";
 import type { Fees, MempoolBlock, MempoolInfo, RecentTx } from "../lib/types";
 import { useApi } from "../lib/useApi";
 
+const HISTORY_RANGES = ["1h", "6h", "24h", "7d", "30d"] as const;
+type HistoryRange = (typeof HISTORY_RANGES)[number];
+
+const HISTORY_LIMIT = 720;
+const REFRESH_MS = 60_000;
+
+interface HistoryResponse {
+  network: string;
+  range: HistoryRange;
+  limit: number;
+  points: MempoolHistoryPoint[];
+}
+
+function historyPoints(data: HistoryResponse | null): MempoolHistoryPoint[] | null {
+  if (!data || !Array.isArray(data.points)) return null;
+  return data.points;
+}
+
 export function Mempool() {
-  const { data: mem, loading, error } = useApi<MempoolInfo>("/mempool");
-  const { data: fees } = useApi<Fees>("/mempool/fees");
-  const { data: projection } = useApi<MempoolBlock[]>("/mempool/projection");
-  const { data: recent } = useApi<RecentTx[]>("/recent");
-  const { data: estimates } = useApi<Record<string, number>>("/fee-estimates");
+  const [range, setRange] = useState<HistoryRange>("24h");
+  const [tick, setTick] = useState(0);
+
+  // One page-level tick keeps the live panels and the history chart in sync.
+  useEffect(() => {
+    const id = window.setInterval(() => setTick((value) => value + 1), REFRESH_MS);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const { data: mem, loading, error } = useApi<MempoolInfo>("/mempool", tick);
+  const { data: fees } = useApi<Fees>("/mempool/fees", tick);
+  const { data: projection } = useApi<MempoolBlock[]>("/mempool/projection", tick);
+  const { data: recent } = useApi<RecentTx[]>("/recent", tick);
+  const { data: estimates } = useApi<Record<string, number>>("/fee-estimates", tick);
+  const history = useApi<HistoryResponse>(
+    `/mempool/history?range=${range}&limit=${HISTORY_LIMIT}`,
+    tick,
+  );
+
+  const points = historyPoints(history.data);
 
   const feeCards: { label: string; value?: number; hint: string }[] = [
     { label: "Fastest", value: fees?.fastestFee, hint: "next block" },
@@ -42,6 +78,35 @@ export function Mempool() {
             </div>
           ))}
         </div>
+
+        <Panel
+          title="Mempool history"
+          action={
+            <div className="btn-row" style={{ padding: 0 }} aria-label="History range">
+              {HISTORY_RANGES.map((value) => (
+                <button
+                  key={value}
+                  type="button"
+                  className={`btn${range === value ? " primary" : ""}`}
+                  aria-pressed={range === value}
+                  onClick={() => setRange(value)}
+                >
+                  {value}
+                </button>
+              ))}
+            </div>
+          }
+          style={{ marginBottom: 12 }}
+        >
+          <div style={{ padding: "14px 16px", minWidth: 0 }}>
+            <MempoolHistoryChart
+              points={points ?? []}
+              loading={history.loading && !history.data}
+              error={history.error}
+              title={`Fee rates and transaction count · ${range}`}
+            />
+          </div>
+        </Panel>
 
         <div className="split">
           <Panel title="Projected blocks" action={projection ? <span className="badge">{projection.length} blocks</span> : null}>
