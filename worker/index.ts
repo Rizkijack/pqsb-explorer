@@ -1,5 +1,5 @@
 import type { Env, EsploraBlock, EsploraTx } from "./types";
-import { esplora, stats, json, upstreamJson, upstreamText, broadcastRawTx, broadcastPackage, priceHistory, HttpError, parseNetwork, type Network } from "./upstream";
+import { esplora, stats, json, upstreamJson, upstreamText, broadcastRawTx, broadcastPackage, priceHistory, fearGreed, HttpError, parseNetwork, type Network } from "./upstream";
 import { classifyQuery } from "./search";
 import {
   detectPqsb,
@@ -97,6 +97,8 @@ async function handleApi(env: Env, url: URL, request: Request): Promise<Response
         return priceHistory(Number(param("days") ?? "1") || 1);
       }
       return ps("/prices", 120);
+    case "fng":
+      return fearGreed(Number(param("limit")) || 30);
     case "blocks": {
       const start = param("start");
       return p(`/blocks${start ? `/${start}` : ""}`, 30);

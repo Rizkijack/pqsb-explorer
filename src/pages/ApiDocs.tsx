@@ -8,6 +8,7 @@ const GROUPS: { title: string; rows: [string, string, string][] }[] = [
       ["GET", "/api/tip", "Tip height and hash (drives the live refresh)"],
       ["GET", "/api/fee-estimates", "Esplora fee estimator by confirmation target"],
       ["GET", "/api/price", "BTC price in USD, GBP, EUR and more (mempool.space)"],
+      ["GET", "/api/fng?limit=<n>", "Fear & Greed index history (alternative.me)"],
       ["GET", "/api/mining", "Difficulty adjustment, 24h pool shares, hashrate estimate"],
     ],
   },

@@ -104,6 +104,10 @@ await step("home: live BTC price chart draws", async () => {
   );
   return (await page.locator(".price-dot").count()) > 0;
 });
+await step("home: fear & greed table renders", async () => {
+  await page.waitForSelector(".fng-now", { timeout: 60000 });
+  return (await page.locator("table.data tbody tr").count()) >= 10;
+});
 
 // ── 2. Search ────────────────────────────────────────────────────────────────
 await step("search: block height resolves", async () => {

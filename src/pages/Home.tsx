@@ -6,6 +6,7 @@ import { useApi } from "../lib/useApi";
 import { api, apiPost, ApiError } from "../lib/api";
 import { BlockRow, RecentTxRow } from "../components/lists";
 import { CountUp } from "../components/CountUp";
+import { FearGreed } from "../components/FearGreed";
 import { PriceChart } from "../components/PriceChart";
 import { Badge, Panel, Spinner, StatTile, StateView } from "../components/ui";
 
@@ -177,6 +178,8 @@ export function Home() {
       </div>
 
       <PriceChart />
+
+      <FearGreed />
 
       <StateView loading={loading && !net} error={error}>
         <div className="split">

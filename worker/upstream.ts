@@ -139,6 +139,12 @@ export async function priceHistory(days = 1): Promise<Response> {
   });
 }
 
+/** Fear & Greed index history (alternative.me), edge-cached for 30 minutes. */
+export function fearGreed(limit = 30): Promise<Response> {
+  const n = Math.min(365, Math.max(1, Math.round(limit) || 30));
+  return cachedUpstream(`/fng/?limit=${n}&format=json`, { ttl: 1800, base: "https://api.alternative.me" });
+}
+
 /** Read an upstream response as JSON, or throw an HttpError carrying the upstream status. */
 export class HttpError extends Error {
   status: number;

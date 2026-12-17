@@ -203,6 +203,17 @@ export interface ExplainResult {
   promptChars: number;
 }
 
+export interface FngEntry {
+  value: string;
+  value_classification: string;
+  timestamp: string;
+}
+
+export interface FngResponse {
+  name: string;
+  data: FngEntry[];
+}
+
 export interface LightningStats {
   id: number;
   added: string;
