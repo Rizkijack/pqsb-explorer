@@ -196,6 +196,62 @@ export interface ExplainResult {
   promptChars: number;
 }
 
+export interface LightningStats {
+  id: number;
+  added: string;
+  channel_count: number;
+  node_count: number;
+  total_capacity: number;
+  tor_nodes: number;
+  clearnet_nodes: number;
+  clearnet_tor_nodes: number;
+  unannounced_nodes: number;
+  avg_capacity: number;
+  med_capacity: number;
+  avg_fee_rate: number;
+  med_fee_rate: number;
+  avg_base_fee_mtokens: number;
+  med_base_fee_mtokens: number;
+}
+
+export interface LightningNodeRow {
+  publicKey: string;
+  alias: string;
+  channels: number;
+  capacity: number;
+  firstSeen: number;
+  updatedAt: number;
+  city?: Record<string, string>;
+  country?: Record<string, string>;
+}
+
+export interface LightningSearchNode {
+  public_key: string;
+  alias: string;
+  capacity: number | null;
+  channels: number | null;
+  status: number;
+}
+
+export interface LightningNodeDetail {
+  public_key: string;
+  alias: string;
+  capacity?: number;
+  active_channel_count?: number;
+  opened_channel_count?: number;
+  closed_channel_count?: number;
+  sockets?: string;
+  as_number?: number;
+  as_organization?: string;
+  city?: Record<string, string>;
+  country?: Record<string, string>;
+  iso_code?: string;
+  latitude?: number;
+  longitude?: number;
+  first_seen?: number;
+  updated_at?: number;
+}
+
 export interface MiningPools {
   pools: {
     poolId: number;

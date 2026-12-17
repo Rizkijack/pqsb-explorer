@@ -105,6 +105,11 @@ export function Home() {
           <p>From 64 to 140 bits of in-flight forgery work. What the number covers, and what it does not.</p>
           <Link to="/pqsb">Read the PQSB notes →</Link>
         </div>
+        <div className="card">
+          <h3>Broadcast &amp; preview</h3>
+          <p>Decode a raw transaction locally, check its outputs and fee, then push it to the network.</p>
+          <Link to="/tools/broadcast">Open the transaction tool →</Link>
+        </div>
       </div>
 
       <StateView loading={loading && !net} error={error}>

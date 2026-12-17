@@ -8,6 +8,8 @@ export function Mining() {
   const diff = data?.difficulty;
   const pools = data?.pools?.pools ?? [];
   const hashrate = data?.hashrate?.currentHashrate;
+  const hashrateHistory = (data?.hashrate?.hashrates ?? []).map((h) => h.avgHashrate);
+  const difficultyHistory = (data?.hashrate?.difficulty ?? []).map((d) => d.difficulty);
 
   return (
     <>
@@ -34,11 +36,13 @@ export function Mining() {
                 <div className="sub">{diff.progressPercent.toFixed(2)}% of the epoch done</div>
               </>
             ) : null}
+            <Sparkline values={difficultyHistory} color="var(--purple)" label="difficulty samples" />
           </div>
           <div className="kpi">
             <label>Network hashrate (estimate)</label>
             <div className="value">{fmtHashrate(hashrate)}</div>
             <div className="sub">mempool.space estimate from difficulty and block times</div>
+            <Sparkline values={hashrateHistory} label="hashrate samples, 3 days" />
           </div>
           <div className="kpi">
             <label>Block subsidy</label>
@@ -65,7 +69,14 @@ export function Mining() {
                     <td>{p.rank}</td>
                     <td>{p.name}</td>
                     <td>{fmtNum(p.blocks)}</td>
-                    <td>{fmtPercent(p.sharePercent, 1)}</td>
+                    <td style={{ minWidth: 150 }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                        <div className="progress" style={{ flex: 1, margin: 0, height: 6 }}>
+                          <div style={{ width: `${Math.min(100, p.sharePercent)}%` }} />
+                        </div>
+                        <span style={{ minWidth: 44, textAlign: "right" }}>{fmtPercent(p.sharePercent, 1)}</span>
+                      </div>
+                    </td>
                     <td>{fmtNum(p.emptyBlocks)}</td>
                   </tr>
                 ))}
@@ -76,5 +87,29 @@ export function Mining() {
         </Panel>
       </StateView>
     </>
+  );
+}
+
+function Sparkline({ values, color = "var(--accent)", label }: { values: number[]; color?: string; label?: string }) {
+  if (values.length < 2) return null;
+  const w = 320;
+  const h = 44;
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const span = max - min || 1;
+  const points = values
+    .map((v, i) => {
+      const x = (i / (values.length - 1)) * w;
+      const y = h - 2 - ((v - min) / span) * (h - 4);
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    })
+    .join(" ");
+  return (
+    <div style={{ marginTop: 10 }}>
+      <svg viewBox={`0 0 ${w} ${h}`} width="100%" height={h} preserveAspectRatio="none" role="img" aria-label={label}>
+        <polyline points={points} fill="none" stroke={color} strokeWidth="1.6" vectorEffect="non-scaling-stroke" />
+      </svg>
+      {label ? <div className="sub">{label}</div> : null}
+    </div>
   );
 }

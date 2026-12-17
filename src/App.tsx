@@ -5,7 +5,9 @@ import { Address } from "./pages/Address";
 import { ApiDocs } from "./pages/ApiDocs";
 import { BlockDetail } from "./pages/BlockDetail";
 import { Blocks } from "./pages/Blocks";
+import { Broadcast } from "./pages/Broadcast";
 import { Home } from "./pages/Home";
+import { Lightning, LightningNode } from "./pages/Lightning";
 import { Mempool } from "./pages/Mempool";
 import { Mining } from "./pages/Mining";
 import { NotFound } from "./pages/NotFound";
@@ -43,6 +45,12 @@ export function App() {
       break;
     case "mining":
       page = <Mining />;
+      break;
+    case "lightning":
+      page = segs[1] === "node" && segs[2] ? <LightningNode key={segs[2]} pubkey={segs[2]} /> : <Lightning />;
+      break;
+    case "tools":
+      page = segs[1] === "broadcast" ? <Broadcast /> : <NotFound path={path} />;
       break;
     case "pqsb":
       page = <Pqsb />;

@@ -1,5 +1,5 @@
 import type { Env, EsploraBlock, EsploraTx } from "./types";
-import { esplora, stats, json, upstreamJson, upstreamText, HttpError } from "./upstream";
+import { esplora, stats, json, upstreamJson, upstreamText, broadcastRawTx, HttpError } from "./upstream";
 import { classifyQuery } from "./search";
 import {
   detectPqsb,
@@ -64,6 +64,11 @@ async function handleApi(env: Env, url: URL, request: Request): Promise<Response
         "GET /api/address/<address>/txs?start=<n>",
         "GET /api/address/<address>/utxo",
         "GET /api/mining",
+        "GET /api/lightning/stats",
+        "GET /api/lightning/rankings/<connectivity|liquidity>",
+        "GET /api/lightning/search?q=<text>",
+        "GET /api/lightning/node/<pubkey>",
+        "POST /api/tx/broadcast {hex}",
         "GET /api/price",
         "GET /api/search?q=<query>",
         "GET /api/ai/explain?txid=<txid> (cached explanation)",
@@ -97,6 +102,17 @@ async function handleApi(env: Env, url: URL, request: Request): Promise<Response
     case "tx": {
       const txid = seg(1);
       if (!txid) break;
+      if (txid === "broadcast") {
+        if (request.method !== "POST") return json({ error: "Method Not Allowed", detail: "POST a JSON body {hex}" }, 405);
+        const body = (await request.json().catch(() => ({}))) as { hex?: string };
+        const hex = (body.hex ?? "").replace(/\s+/g, "");
+        if (!/^[0-9a-fA-F]{40,4000000}$/.test(hex) || hex.length % 2 !== 0) {
+          return json({ error: "Bad Request", detail: "hex must be an even-length hex string of a raw transaction" }, 400);
+        }
+        const result = await broadcastRawTx(hex);
+        if (result.ok) return json({ txid: result.txid });
+        return json({ error: "Broadcast Failed", detail: result.detail }, result.status === 400 ? 400 : 502);
+      }
       if (seg(2) === "status") return passthrough(`/tx/${txid}/status`, 30);
       if (seg(2) === "hex") return passthrough(`/tx/${txid}/hex`, 3600);
       return passthrough(`/tx/${txid}`, 30);
@@ -123,6 +139,26 @@ async function handleApi(env: Env, url: URL, request: Request): Promise<Response
       return mining();
     case "search":
       return search(param("q"));
+    case "lightning": {
+      const sub = seg(1);
+      if (sub === "stats") return passthroughStats("/lightning/statistics/latest", 300);
+      if (sub === "rankings") {
+        const kind = seg(2);
+        if (kind !== "connectivity" && kind !== "liquidity") {
+          return json({ error: "Not Found", detail: "rankings: connectivity | liquidity" }, 404);
+        }
+        return passthroughStats(`/lightning/nodes/rankings/${kind}`, 300);
+      }
+      if (sub === "search") {
+        return passthroughStats(`/lightning/search?searchText=${encodeURIComponent(param("q"))}`, 60);
+      }
+      if (sub === "node") {
+        const pk = seg(2);
+        if (!pk) break;
+        return passthroughStats(`/lightning/nodes/${pk}`, 120);
+      }
+      break;
+    }
     case "ai": {
       if (seg(1) !== "explain") break;
       if (request.method === "POST") {

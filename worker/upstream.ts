@@ -107,3 +107,31 @@ export async function upstreamText(res: Response): Promise<string> {
   if (!res.ok) throw new HttpError(res.status === 400 ? 404 : res.status, (await res.text()).slice(0, 300));
   return (await res.text()).trim();
 }
+
+/** Broadcast a raw transaction through the first Esplora provider that accepts it. */
+export async function broadcastRawTx(
+  hex: string,
+): Promise<{ ok: true; txid: string } | { ok: false; status: number; detail: string }> {
+  let last: { ok: false; status: number; detail: string } = {
+    ok: false,
+    status: 502,
+    detail: "no upstream reachable",
+  };
+  for (const base of ESPLORA_BASES) {
+    try {
+      const res = await fetch(`${base}/tx`, {
+        method: "POST",
+        headers: { "user-agent": UA, "content-type": "text/plain" },
+        body: hex,
+      });
+      const text = (await res.text()).trim();
+      if (res.ok) return { ok: true, txid: text };
+      last = { ok: false, status: res.status, detail: text.slice(0, 400) };
+      // 400 means the transaction itself is invalid: the next provider will say the same.
+      if (res.status >= 400 && res.status < 500) break;
+    } catch (err) {
+      last = { ok: false, status: 502, detail: String(err) };
+    }
+  }
+  return last;
+}

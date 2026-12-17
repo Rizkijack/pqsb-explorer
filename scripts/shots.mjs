@@ -10,6 +10,8 @@ const routes = [
   ["address", "/address/bc1qple0qagzssapvsmksz7z74v6m8qqz8xm2l68a6"],
   ["mempool", "/mempool"],
   ["mining", "/mining"],
+  ["lightning", "/lightning"],
+  ["broadcast", "/tools/broadcast"],
   ["pqsb", "/pqsb"],
   ["api", "/api-docs"],
 ];

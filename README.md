@@ -11,7 +11,13 @@ Live: _(filled in after deploy)_
 - **Full explorer**: latest blocks, block detail with paginated transactions, transaction detail
   (inputs, outputs, fee, virtual size, OP_RETURN decode, raw hex), address pages (balance,
   transactions, UTXOs), mempool view (fee ladder, projected blocks, fee histogram), mining view
-  (difficulty adjustment, pool shares, hashrate estimate) and a unified search box.
+  (difficulty adjustment, pool shares with bars, hashrate estimate with 3-day sparklines) and a
+  unified search box.
+- **Lightning explorer**: public-gossip snapshot (nodes, channels, capacity, fee rates),
+  top nodes by connectivity and by capacity, node search and node detail pages.
+- **Broadcast & preview tool**: paste a signed raw transaction, decode it locally
+  (inputs/outputs, addresses, txid/wtxid, weight, fee from prevouts) and only broadcast after
+  an explicit confirmation.
 - **PQSB lens**: every transaction is fingerprinted against the script shapes of PQSB locks
   (SegWit P2WSH with oversized witness scripts, or bare legacy scripts around 10 kB). Known
   PQSB mainnet spends from the PQSB paper are seeded in a D1 registry and marked `verified`;
@@ -58,6 +64,8 @@ The full list is in `/api-docs` in the app. Main groups:
 - `GET /api/blocks[?start=]`, `/api/block/<height|hash>`, `/api/block/<hash>/txs?start=`
 - `GET /api/tx/<txid>[/status|/hex]`, `/api/recent`
 - `GET /api/mempool[/fees|/projection]`
+- `GET /api/lightning/stats`, `/api/lightning/rankings/<connectivity|liquidity>`, `/api/lightning/search?q=`, `/api/lightning/node/<pubkey>`
+- `POST /api/tx/broadcast` with `{hex}` (broadcasts a signed transaction)
 - `GET /api/address/<address>[/txs?start=|/utxo]`
 - `GET /api/search?q=`
 - `GET /api/pqsb/known`, `/api/pqsb/stats`, `/api/pqsb/tx/<txid>`, `/api/pqsb/scan?block=<hash>&start=<n>`

@@ -28,6 +28,17 @@ const GROUPS: { title: string; rows: [string, string, string][] }[] = [
       ["GET", "/api/mempool", "Mempool count, vsize, fees and fee histogram"],
       ["GET", "/api/mempool/fees", "Recommended fees"],
       ["GET", "/api/mempool/projection", "Projected next blocks with fee ranges"],
+      ["POST", "/api/tx/broadcast {hex}", "Broadcast a signed raw transaction (irreversible)"],
+    ],
+  },
+  {
+    title: "Lightning",
+    rows: [
+      ["GET", "/api/lightning/stats", "Latest public Lightning Network snapshot"],
+      ["GET", "/api/lightning/rankings/connectivity", "Top nodes by channel count"],
+      ["GET", "/api/lightning/rankings/liquidity", "Top nodes by capacity"],
+      ["GET", "/api/lightning/search?q=<text>", "Search nodes by alias or public key"],
+      ["GET", "/api/lightning/node/<pubkey>", "Node details: capacity, channels, sockets, location"],
     ],
   },
   {
