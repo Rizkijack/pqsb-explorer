@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Layout } from "./components/Layout";
+import { useNetwork } from "./lib/network";
 import { segments, usePath } from "./lib/router";
 import { Address } from "./pages/Address";
 import { ApiDocs } from "./pages/ApiDocs";
@@ -18,6 +19,7 @@ import { Txs } from "./pages/Txs";
 
 export function App() {
   const path = usePath();
+  const network = useNetwork();
   const segs = segments(path);
   const root = segs[0] ?? "";
 
@@ -74,5 +76,12 @@ export function App() {
       page = <NotFound path={path} />;
   }
 
-  return <Layout>{page}</Layout>;
+  // Remount the page on a network switch so no page keeps state from another chain.
+  return (
+    <Layout>
+      <div key={network} style={{ display: "contents" }}>
+        {page}
+      </div>
+    </Layout>
+  );
 }
