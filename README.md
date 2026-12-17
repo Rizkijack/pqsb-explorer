@@ -19,6 +19,9 @@ Live: _(filled in after deploy)_
   and a cron trigger scans the mempool tip and walks the chain from the stored cursor.
 - **PQSB hub**: what PQSB is, the security-level tables of both constructions, what a level does
   and does not mean, the registry and the detection method.
+- **Savant explain**: on a transaction page, one click sends the whole transaction (every script
+  hex, opcode counts, PQSB fingerprint) to SubQ Savant and shows its explanation. Cached per
+  txid in D1. Needs the `SUBQ_API_KEY` secret.
 
 PQSB detections are **heuristic fingerprints**, not the official verifier. The PQSB repository's
 `qsb2 scan` needs a Bitcoin Core node and the consensus library; the edge cannot run those, so

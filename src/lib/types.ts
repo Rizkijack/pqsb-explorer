@@ -188,6 +188,14 @@ export interface PqsbScanResult {
   hits: ({ txid: string; inserted: boolean } & PqsbDetection)[];
 }
 
+export interface ExplainResult {
+  txid: string;
+  explanation: string;
+  model: string;
+  cached: boolean;
+  promptChars: number;
+}
+
 export interface MiningPools {
   pools: {
     poolId: number;

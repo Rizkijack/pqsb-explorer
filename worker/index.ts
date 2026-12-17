@@ -10,16 +10,25 @@ import {
   getCursor,
   saveCursor,
 } from "./pqsb";
+import { explainTransaction, getCachedExplanation } from "./ai";
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     if (!url.pathname.startsWith("/api/")) return env.ASSETS.fetch(request);
     try {
-      return await handleApi(env, url);
+      return await handleApi(env, url, request);
     } catch (err) {
       if (err instanceof HttpError) {
-        return json({ error: err.status === 404 ? "Not Found" : "Upstream Error", detail: err.message }, err.status);
+        const label =
+          err.status === 404
+            ? "Not Found"
+            : err.status === 400
+              ? "Bad Request"
+              : err.status === 503
+                ? "Service Unavailable"
+                : "Upstream Error";
+        return json({ error: label, detail: err.message }, err.status);
       }
       return json({ error: "Internal Error", detail: String(err) }, 500);
     }
@@ -30,7 +39,7 @@ export default {
   },
 } satisfies ExportedHandler<Env>;
 
-async function handleApi(env: Env, url: URL): Promise<Response> {
+async function handleApi(env: Env, url: URL, request: Request): Promise<Response> {
   const parts = url.pathname.replace(/^\/api\/?/, "").split("/").filter(Boolean);
   const seg = (i: number): string => parts[i] ?? "";
   const param = (name: string): string => url.searchParams.get(name) ?? "";
@@ -57,6 +66,8 @@ async function handleApi(env: Env, url: URL): Promise<Response> {
         "GET /api/mining",
         "GET /api/price",
         "GET /api/search?q=<query>",
+        "GET /api/ai/explain?txid=<txid> (cached explanation)",
+        "POST /api/ai/explain {txid, refresh} (SubQ Savant)",
         "GET /api/pqsb/known",
         "GET /api/pqsb/stats",
         "GET /api/pqsb/tx/<txid>",
@@ -112,6 +123,19 @@ async function handleApi(env: Env, url: URL): Promise<Response> {
       return mining();
     case "search":
       return search(param("q"));
+    case "ai": {
+      if (seg(1) !== "explain") break;
+      if (request.method === "POST") {
+        const body = (await request.json().catch(() => ({}))) as { txid?: string; refresh?: boolean };
+        if (!body.txid) return json({ error: "Bad Request", detail: "txid required" }, 400);
+        return json(await explainTransaction(env, body.txid, Boolean(body.refresh)));
+      }
+      const txid = param("txid");
+      if (!txid) return json({ error: "Bad Request", detail: "txid required" }, 400);
+      const cached = await getCachedExplanation(env, txid);
+      if (!cached) return json({ error: "Not Found", detail: "No cached explanation for this transaction" }, 404);
+      return json({ txid, ...cached, cached: true });
+    }
     case "pqsb":
       return pqsbRoutes(env, parts.slice(1), url);
     default:

@@ -39,9 +39,11 @@ const GROUPS: { title: string; rows: [string, string, string][] }[] = [
     ],
   },
   {
-    title: "Search and PQSB",
+    title: "Search, AI and PQSB",
     rows: [
       ["GET", "/api/search?q=<query>", "Resolve a height, block hash, txid or address"],
+      ["GET", "/api/ai/explain?txid=<txid>", "Cached SubQ Savant explanation of a transaction (404 if none yet)"],
+      ["POST", "/api/ai/explain {txid, refresh}", "Generate (or regenerate) a Savant explanation; needs the SUBQ_API_KEY secret"],
       ["GET", "/api/pqsb/known", "PQSB registry (verified paper spends and heuristic candidates)"],
       ["GET", "/api/pqsb/stats", "Registry counts"],
       ["GET", "/api/pqsb/tx/<txid>", "PQSB fingerprint of one transaction plus its registry row"],

@@ -9,8 +9,7 @@ export class ApiError extends Error {
   }
 }
 
-export async function api<T>(path: string, signal?: AbortSignal): Promise<T> {
-  const res = await fetch(`/api${path}`, { signal, headers: { accept: "application/json" } });
+async function parse<T>(res: Response): Promise<T> {
   const text = await res.text();
   let data: unknown = null;
   try {
@@ -26,4 +25,19 @@ export async function api<T>(path: string, signal?: AbortSignal): Promise<T> {
     throw new ApiError(msg, res.status, data);
   }
   return data as T;
+}
+
+export async function api<T>(path: string, signal?: AbortSignal): Promise<T> {
+  const res = await fetch(`/api${path}`, { signal, headers: { accept: "application/json" } });
+  return parse<T>(res);
+}
+
+export async function apiPost<T>(path: string, body: unknown, signal?: AbortSignal): Promise<T> {
+  const res = await fetch(`/api${path}`, {
+    method: "POST",
+    headers: { "content-type": "application/json", accept: "application/json" },
+    body: JSON.stringify(body),
+    signal,
+  });
+  return parse<T>(res);
 }

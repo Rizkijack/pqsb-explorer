@@ -1,9 +1,9 @@
-import { useState } from "react";
-import { Badge, Crumb, Kv, Panel, StateView } from "../components/ui";
-import { api } from "../lib/api";
+import { useEffect, useState } from "react";
+import { Badge, Crumb, Kv, Panel, Spinner, StateView } from "../components/ui";
+import { api, apiPost, ApiError } from "../lib/api";
 import { decodeOpReturn, fmtBtc, fmtBytes, fmtDate, fmtNum, fmtVsize, satVb, shortHash } from "../lib/format";
 import { Link } from "../lib/router";
-import type { PqsbTxLookup, Tx } from "../lib/types";
+import type { ExplainResult, PqsbTxLookup, Tx } from "../lib/types";
 import { useApi } from "../lib/useApi";
 
 export function TxDetail({ txid }: { txid: string }) {
@@ -12,6 +12,40 @@ export function TxDetail({ txid }: { txid: string }) {
   const [hex, setHex] = useState<string | null>(null);
   const [hexBusy, setHexBusy] = useState(false);
   const [hexError, setHexError] = useState<string | null>(null);
+  const [explain, setExplain] = useState<ExplainResult | null>(null);
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiError, setAiError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    api<ExplainResult>(`/ai/explain?txid=${txid}`)
+      .then((r) => {
+        if (alive) setExplain(r);
+      })
+      .catch(() => {
+        // no cached explanation yet
+      });
+    return () => {
+      alive = false;
+    };
+  }, [txid]);
+
+  async function runExplain(refresh: boolean) {
+    setAiBusy(true);
+    setAiError(null);
+    try {
+      setExplain(await apiPost<ExplainResult>("/ai/explain", { txid, refresh }));
+    } catch (err) {
+      const base = err instanceof Error ? err.message : String(err);
+      const detail =
+        err instanceof ApiError && err.data && typeof err.data === "object" && "detail" in err.data
+          ? String((err.data as { detail: unknown }).detail)
+          : "";
+      setAiError(detail && detail !== base ? `${base}: ${detail}` : base);
+    } finally {
+      setAiBusy(false);
+    }
+  }
 
   async function showHex() {
     if (hex || hexBusy) {
@@ -247,6 +281,59 @@ export function TxDetail({ txid }: { txid: string }) {
               ) : (
                 <div className="state">Analyzing script shapes…</div>
               )}
+            </Panel>
+
+            <div style={{ height: 12 }} />
+
+            <Panel
+              title={
+                <span style={{ display: "inline-flex", gap: 8, alignItems: "center" }}>
+                  Explain with Savant <Badge tone="blue">long context</Badge>
+                </span>
+              }
+              action={
+                <div style={{ display: "flex", gap: 8 }}>
+                  {explain ? (
+                    <button className="btn" onClick={() => runExplain(true)} disabled={aiBusy}>
+                      Regenerate
+                    </button>
+                  ) : null}
+                  <button className="btn primary" onClick={() => runExplain(false)} disabled={aiBusy}>
+                    {aiBusy ? "Reading the scripts…" : explain ? "Explain again" : "Explain this transaction"}
+                  </button>
+                </div>
+              }
+            >
+              {aiError ? (
+                <div className="notice amber" style={{ marginTop: 14 }}>
+                  {aiError}
+                </div>
+              ) : null}
+              {aiBusy ? (
+                <div className="state">
+                  <Spinner /> <span style={{ marginLeft: 8 }}>Savant is reading the full transaction and its scripts…</span>
+                </div>
+              ) : null}
+              {explain && !aiBusy ? (
+                <>
+                  <div className="prose" style={{ padding: 16, whiteSpace: "pre-wrap" }}>
+                    {explain.explanation}
+                  </div>
+                  <div className="panel-pad" style={{ paddingTop: 0, color: "var(--muted)", fontSize: 11.5 }}>
+                    {explain.model} ·{" "}
+                    {explain.promptChars
+                      ? `${explain.promptChars.toLocaleString("en-US")} chars of context`
+                      : "context cached"}{" "}
+                    · {explain.cached ? "cached" : "fresh"}
+                  </div>
+                </>
+              ) : null}
+              {!explain && !aiBusy && !aiError ? (
+                <div className="panel-pad" style={{ color: "var(--muted)", fontSize: 12.5 }}>
+                  Savant receives the whole transaction: every script hex, the opcode counts and the PQSB
+                  fingerprint, then explains it in plain English. Explanations are cached per transaction.
+                </div>
+              ) : null}
             </Panel>
 
             <div style={{ height: 12 }} />

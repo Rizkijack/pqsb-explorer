@@ -1,6 +1,12 @@
 export interface Env {
   ASSETS: Fetcher;
   DB: D1Database;
+  /** Secret: `npx wrangler secret put SUBQ_API_KEY`. */
+  SUBQ_API_KEY?: string;
+  /** Optional var, default subq-savant-1.4. */
+  SUBQ_MODEL?: string;
+  /** Optional var, default https://api.subq.ai/v1. */
+  SUBQ_API_BASE?: string;
 }
 
 export interface EsploraVout {
